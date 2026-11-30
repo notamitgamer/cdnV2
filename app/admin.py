@@ -404,7 +404,7 @@ async def admin_delete(request: Request, body: PathBody):
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>CDN admin</title>
 <style>
-@font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url("/static/fonts/plex-sans-400.woff2") format("woff2")}@font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url("/static/fonts/plex-sans-600.woff2") format("woff2")}@font-face{font-family:"IBM Plex Sans";font-weight:700;font-display:swap;src:url("/static/fonts/plex-sans-700.woff2") format("woff2")}@font-face{font-family:"IBM Plex Mono";font-weight:400;font-display:swap;src:url("/static/fonts/plex-mono-400.woff2") format("woff2")}@font-face{font-family:"IBM Plex Mono";font-weight:600;font-display:swap;src:url("/static/fonts/plex-mono-600.woff2") format("woff2")}
+@font-face{font-family:"Noto Sans Mono";font-weight:100 900;font-display:swap;src:url("/static/fonts/noto-mono-latin.woff2") format("woff2")}
 /*TOKENS*/
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font:14px/1.45 var(--font);margin:0 auto;padding:14px 14px 64px;background:var(--bg);color:var(--text);max-width:1200px;-webkit-text-size-adjust:100%}
