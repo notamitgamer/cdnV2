@@ -466,13 +466,21 @@
     setStatus(li, ICON.alert + '<span>' + esc(msg || 'Failed') + '</span>');
   }
 
-  function handleFiles(fileList) {
+  async function handleFiles(fileList) {
     clearUploadError();
     const all = Array.from(fileList);
-    const files = all.filter((f) => f.size <= MAX_FILE_BYTES);
-    const rejected = all.filter((f) => f.size > MAX_FILE_BYTES).map((f) => f.name);
-    if (rejected.length) uploadError('Skipped ' + rejected.length + ' file(s) over ' + formatBytes(MAX_FILE_BYTES) + ': ' + rejected.join(', '));
-    if (!files.length) return;
+    const guard = window.cdnVideoGuard;
+    // Videos are refused by the server only after the whole file is sent; say so now instead.
+    const isVideo = await Promise.all(all.map((f) => (guard ? guard.isVideoFile(f) : false)));
+    const videos = all.filter((f, i) => isVideo[i]).map((f) => f.name);
+    const rest = all.filter((f, i) => !isVideo[i]);
+    const files = rest.filter((f) => f.size <= MAX_FILE_BYTES);
+    const rejected = rest.filter((f) => f.size > MAX_FILE_BYTES).map((f) => f.name);
+    const notes = [];
+    if (videos.length) notes.push('Videos are not allowed on this CDN, so nothing was uploaded for: ' + videos.join(', '));
+    if (rejected.length) notes.push('Skipped ' + rejected.length + ' file(s) over ' + formatBytes(MAX_FILE_BYTES) + ': ' + rejected.join(', '));
+    if (notes.length) uploadError(notes.join(' · '));
+    if (!files.length) { const fi = $('#file-input'); if (fi) fi.value = ''; return; }
 
     const rows = new Map();
     files.forEach((f) => {
@@ -537,6 +545,7 @@
     if (!url) return;
     let label;
     try { label = decodeURIComponent(new URL(url).pathname.split('/').pop()) || url; } catch (e) { uploadError("That doesn't look like a valid URL."); return; }
+    if (window.cdnVideoGuard && window.cdnVideoGuard.hasExtension(label)) { uploadError('Videos are not allowed on this CDN (' + label + ').'); return; }
     const li = queueItem(label);
     setStatus(li, '<span class="spinner"></span><span>fetching &amp; saving…</span>');
     li.classList.add('is-saving');

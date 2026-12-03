@@ -50,6 +50,11 @@ jobs:
           REQUIRE_E2E: "1"
         run: python tests/test_fast_tree.py
 
+      - name: Video guard sync test (browser check matches the server's)
+        env:
+          HF_BUCKET_ID: ci/placeholder
+        run: python tests/test_video_guard_sync.py
+
       - name: ZIP streaming test (memory stays flat while zipping a big folder)
         env:
           HF_BUCKET_ID: ci/placeholder
