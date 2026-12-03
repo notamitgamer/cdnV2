@@ -4,7 +4,6 @@ import os
 import shutil
 import time
 import uuid
-import io
 import json
 import zipfile
 import tarfile
@@ -18,6 +17,7 @@ from collections import deque
 from pathlib import Path
 from pydantic import BaseModel
 from fastapi import FastAPI, Request, File, UploadFile, HTTPException, Form
+from starlette.background import BackgroundTask
 from fastapi.responses import StreamingResponse, HTMLResponse, Response, PlainTextResponse, RedirectResponse, FileResponse
 from .fast_html import FastTemplates
 from .fast_tree import tree_payload, shell_payload, json_response
@@ -829,70 +829,98 @@ async def zip_stats(path: str):
     }
 
 
+_ZIP_CHUNK = 64 * 1024
+_ZIP_TMP_PREFIX = "cdnzip-"
+# Building a zip needs disk (up to ZIP_MAX_TOTAL_BYTES) but almost no RAM; two at a time keeps /tmp bounded.
+_zip_slots = asyncio.Semaphore(2)
+
+
+def _unlink_quiet(path: str) -> None:
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def _zip_arcname(f: dict, prefix_len: int) -> str:
+    if f.get("filename"):  # batch zips carry the original upload name
+        return f["filename"]
+    if f.get("hf_path"):
+        return f["hf_path"].split("/")[-1]
+    return f["path"][prefix_len:]  # folder zips: path relative to the folder (prefix_len 0 = whole bucket)
+
+
+@app.on_event("startup")
+async def _sweep_stale_zips():
+    """Remove zips left in /tmp by an instance that was killed mid-download."""
+    tmp = tempfile.gettempdir()
+    for name in os.listdir(tmp):
+        if name.startswith(_ZIP_TMP_PREFIX):
+            _unlink_quiet(os.path.join(tmp, name))
+
+
 async def _create_zip_response(files: list[dict], prefix_len: int, zip_filename: str) -> StreamingResponse:
-    """Create a ZIP streaming response from a list of files.
+    """Build a ZIP on disk, one file at a time, and stream it back.
+
+    Memory stays flat (about one 64 KB chunk) however big the folder is. The old version downloaded every
+    file into RAM with ``r.content`` and then built the whole archive in a second in-memory buffer, which
+    could reach ~1 GB and got the instance killed for exceeding its memory limit.
 
     Args:
         files: List of dicts with 'path' (for folder zips) or 'hf_path' (for batch zips) and optionally 'filename'
         prefix_len: Length of path prefix to strip for arcnames (0 for batches)
         zip_filename: Name of the downloaded zip file
     """
-    ZIP_FETCH_CONCURRENCY = 8
-    semaphore = asyncio.Semaphore(ZIP_FETCH_CONCURRENCY)
+    fd, zip_path = tempfile.mkstemp(prefix=_ZIP_TMP_PREFIX, suffix=".zip")
+    os.close(fd)
 
-    async def fetch(client: httpx.AsyncClient, f: dict):
-        # Support both folder zips (with 'path') and batch zips (with 'hf_path')
-        hf_path = f.get("hf_path") or f.get("path")
-        hf_url = bucket_url(hf_path)
+    try:
+        async with _zip_slots:
+            async with httpx.AsyncClient(
+                follow_redirects=True,
+                timeout=httpx.Timeout(60.0, connect=10.0),
+            ) as client:
+                with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
+                    seen_names = set()
+                    for f in files:
+                        hf_path = f.get("hf_path") or f.get("path")
+                        async with client.stream("GET", bucket_url(hf_path), headers=auth_headers()) as r:
+                            if r.status_code != 200:
+                                continue
 
-        async with semaphore:
-            r = await client.get(hf_url, headers=auth_headers())
+                            arcname = _zip_arcname(f, prefix_len)
+                            if arcname in seen_names:
+                                base = (f.get("hf_path") or f["path"]).split("/")[-1].split("-")[0]
+                                arcname = f"{base}-{arcname}"
+                            seen_names.add(arcname)
 
-        return f, r
+                            with zf.open(arcname, "w", force_zip64=True) as dest:
+                                async for chunk in r.aiter_bytes(_ZIP_CHUNK):
+                                    dest.write(chunk)
+        size = os.path.getsize(zip_path)
+    except httpx.HTTPError:
+        _unlink_quiet(zip_path)
+        raise HTTPException(status_code=502, detail="Could not fetch every file for the ZIP. Try again.")
+    except BaseException:
+        _unlink_quiet(zip_path)
+        raise
 
-    buffer = io.BytesIO()
-
-    async with httpx.AsyncClient(
-        follow_redirects=True,
-    ) as client:
-        results = await asyncio.gather(
-            *(fetch(client, f) for f in files)
-        )
-
-        with zipfile.ZipFile(
-            buffer,
-            "w",
-            zipfile.ZIP_DEFLATED,
-        ) as zf:
-            seen_names = set()
-            for f, r in results:
-                if r.status_code != 200:
-                    continue
-
-                # Support both folder zips and batch zips
-                arcname = f.get("filename") or f.get("hf_path", "").split("/")[-1] or f["path"][prefix_len:] if prefix_len else f["path"]
-
-                if arcname in seen_names:
-                    base = f.get("hf_path", "").split("/")[-1].split("-")[0] if f.get("hf_path") else f["path"].split("/")[-1].split("-")[0]
-                    arcname = f"{base}-{arcname}"
-
-                seen_names.add(arcname)
-
-                zf.writestr(
-                    arcname,
-                    r.content,
-                )
-
-    buffer.seek(0)
+    def iter_zip():
+        try:
+            with open(zip_path, "rb") as fh:
+                while chunk := fh.read(_ZIP_CHUNK):
+                    yield chunk
+        finally:
+            _unlink_quiet(zip_path)
 
     return StreamingResponse(
-        buffer,
+        iter_zip(),
         media_type="application/zip",
         headers={
-            "Content-Disposition": (
-                f'attachment; filename="{zip_filename}"'
-            )
+            "Content-Disposition": f'attachment; filename="{zip_filename}"',
+            "Content-Length": str(size),
         },
+        background=BackgroundTask(_unlink_quiet, zip_path),  # backup for a client that disconnects early
     )
 
 

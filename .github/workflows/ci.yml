@@ -50,6 +50,11 @@ jobs:
           REQUIRE_E2E: "1"
         run: python tests/test_fast_tree.py
 
+      - name: ZIP streaming test (memory stays flat while zipping a big folder)
+        env:
+          HF_BUCKET_ID: ci/placeholder
+        run: python tests/test_zip_streaming.py
+
       - name: Smoke test (app imports, static pages render)
         env:
           HF_BUCKET_ID: ci/placeholder
