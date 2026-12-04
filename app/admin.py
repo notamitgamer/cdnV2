@@ -404,7 +404,7 @@ async def admin_delete(request: Request, body: PathBody):
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>CDN admin</title>
 <style>
-@font-face{font-family:"Noto Sans Mono";font-weight:100 900;font-display:swap;src:url("/static/fonts/noto-mono-latin.woff2") format("woff2")}
+@font-face{font-family:"Noto Sans";font-weight:100 900;font-display:swap;src:url("/static/fonts/noto-sans-latin.woff2") format("woff2")}
 /*TOKENS*/
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font:14px/1.45 var(--font);margin:0 auto;padding:14px 14px 64px;background:var(--bg);color:var(--text);max-width:1200px;-webkit-text-size-adjust:100%}
