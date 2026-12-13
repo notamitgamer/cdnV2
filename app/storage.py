@@ -165,6 +165,8 @@ def _fetch_tree_recursive(path: str = ""):
 _HIDDEN_PREFIXES = ("_batches", "_shortened", "_logs", "_admin", "github-attachment",)
 
 def _is_hidden_path(path: str) -> bool:
+    if path == ".keep" or path.endswith("/.keep"):  # placeholder for empty folders made in /admin
+        return True
     return any(path == p or path.startswith(p + "/") for p in _HIDDEN_PREFIXES)
 
 async def list_directory(path: str):

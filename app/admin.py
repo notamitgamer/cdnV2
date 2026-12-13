@@ -16,6 +16,8 @@ import ipaddress
 import json
 import os
 import re
+import shutil
+import tempfile
 import time
 import uuid
 from collections import deque
@@ -24,7 +26,7 @@ from urllib.parse import unquote, urlparse
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
@@ -191,6 +193,113 @@ async def gh_record(owner: str, owner_id: str, repo: str, actor: str, ip: str, s
     _dirty = True
     if rec["syncs"] == 1:
         await save()  # new account: persist right away so it shows up for approval
+
+
+# ------------------------------------------------------------------ file manager
+
+RAW_BASE = os.getenv("RAW_BASE_URL") or f"https://{os.getenv('RAW_DOMAIN', 'raw.cdn.amit.is-a.dev')}"
+
+
+def _clean(path: str, root_ok: bool = False) -> str:
+    """A safe bucket path. Internal `_...` folders are never reachable from the file manager."""
+    path = (path or "").strip().strip("/")
+    if not path and root_ok:
+        return ""
+    parts = path.split("/")
+    if "\\" in path or any(p in ("", ".", "..") for p in parts) or parts[0].startswith("_"):
+        raise HTTPException(status_code=400, detail="Invalid or protected path.")
+    return path
+
+
+def _items(path: str, recursive: bool = False) -> list:
+    storage._ensure_bucket()
+    return list(storage.api.list_bucket_tree(storage.HF_BUCKET_ID, prefix=path or None, recursive=recursive))
+
+
+def _exists(path: str) -> bool:
+    return bool(storage.files_under(path))
+
+
+def _write(**ops) -> None:
+    storage.api.batch_bucket_files(storage.HF_BUCKET_ID, **ops)
+    storage._cache.clear()
+
+
+class MoveBody(BaseModel):
+    src: str
+    dst: str
+
+
+@router.get("/api/admin/files")
+async def admin_files(request: Request, path: str = ""):
+    _require_admin(request)
+    path = _clean(path, root_ok=True)
+    out = []
+    for it in await asyncio.to_thread(_items, path):
+        name = it.path.rsplit("/", 1)[-1]
+        if name == ".keep" or it.path.startswith("_") or (path and not it.path.startswith(path + "/")):
+            continue
+        is_dir = not hasattr(it, "size")
+        out.append({"name": name, "path": it.path, "dir": is_dir, "size": 0 if is_dir else it.size})
+    out.sort(key=lambda x: (not x["dir"], x["name"].lower()))
+    return {"path": path, "items": out, "raw_base": RAW_BASE.rstrip("/")}
+
+
+@router.post("/api/admin/files/upload")
+async def admin_files_upload(request: Request, file: UploadFile = File(...), folder: str = Form(""),
+                             keep_name: bool = Form(True)):
+    _require_admin(request)
+    folder = _clean(folder, root_ok=True)
+    name = storage.sanitize_filename(file.filename)
+    if not keep_name:
+        name = f"{str(uuid.uuid4())[:8]}-{name}"
+    dest = _clean(f"{folder}/{name}" if folder else name)
+    if await asyncio.to_thread(_exists, dest):
+        raise HTTPException(status_code=409, detail=f"{dest} already exists.")
+    with tempfile.NamedTemporaryFile() as tmp:
+        await asyncio.to_thread(shutil.copyfileobj, file.file, tmp)
+        tmp.flush()
+        await asyncio.to_thread(_write, add=[(tmp.name, dest)])
+    return {"ok": True, "path": dest}
+
+
+@router.post("/api/admin/files/mkdir")
+async def admin_files_mkdir(request: Request, body: PathBody):
+    _require_admin(request)
+    path = _clean(body.path)
+    if await asyncio.to_thread(_exists, path):
+        raise HTTPException(status_code=409, detail=f"{path} already exists.")
+    await asyncio.to_thread(_write, add=[(b"\n", f"{path}/.keep")])
+    return {"ok": True}
+
+
+def _move(src: str, dst: str) -> int:
+    files = [it for it in _items(src, recursive=True)
+             if hasattr(it, "size") and (it.path == src or it.path.startswith(src + "/"))]
+    if not files:
+        raise HTTPException(status_code=404, detail=f"Nothing found at {src}")
+    if _exists(dst):
+        raise HTTPException(status_code=409, detail=f"{dst} already exists.")
+    # Copy first (server-side, by hash), delete only once every copy has succeeded.
+    _write(copy=[("bucket", storage.HF_BUCKET_ID, f.xet_hash, dst + f.path[len(src):]) for f in files])
+    _write(delete=[f.path for f in files])
+    return len(files)
+
+
+@router.post("/api/admin/files/move")
+async def admin_files_move(request: Request, body: MoveBody):
+    _require_admin(request)
+    src, dst = _clean(body.src), _clean(body.dst)
+    if dst == src or dst.startswith(src + "/"):
+        raise HTTPException(status_code=400, detail="Can't move something into itself.")
+    return {"ok": True, "moved": await asyncio.to_thread(_move, src, dst)}
+
+
+@router.post("/api/admin/files/delete")
+async def admin_files_delete(request: Request, body: PathBody):
+    _require_admin(request)
+    await asyncio.to_thread(storage.delete_object, _clean(body.path))
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ dashboard
@@ -463,19 +572,36 @@ details.box .content{margin-top:6px}
   th,td{white-space:nowrap}
   .name,.mono{overflow-wrap:normal}
 }
+.shell{display:flex;gap:16px;align-items:flex-start}.side{display:flex;flex-direction:column;gap:4px;width:130px;flex:none;position:sticky;top:10px}
+.side button{text-align:left;font-size:13px;padding:7px 10px}.side button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.main{flex:1;min-width:0}.tab{display:none}.tab.on{display:block}
+#fbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}#crumbs{flex:1 1 200px;overflow-wrap:anywhere}
+#fm{border:1px solid var(--border);border-radius:var(--r);background:var(--surface);min-height:160px}#fm.drag{border:2px dashed var(--accent)}
+.f{display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--surface-2)}
+.f .n{flex:1;min-width:0;overflow-wrap:anywhere;cursor:pointer}.f .ic{width:32px;height:32px;flex:none;display:grid;place-items:center;font-size:20px;object-fit:cover;border-radius:4px}
+.f .a{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+#fm.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:8px;align-content:start}
+.grid .f{flex-direction:column;border:1px solid var(--border);border-radius:var(--r);text-align:center}.grid .f .ic{width:100%;height:90px;font-size:44px}.grid .f .a{justify-content:center}
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--r);max-width:min(900px,94vw)}
+dialog img,dialog video{max-width:100%;max-height:75vh}dialog iframe{width:80vw;max-width:860px;height:75vh;border:0;background:#fff}
+@media(max-width:720px){#fm:not(.grid) .f{flex-wrap:wrap}#fm:not(.grid) .a{width:100%}.shell{display:block}.side{flex-direction:row;width:auto;position:static;margin-bottom:10px}.jump-bar{display:none}}
 </style></head><body>
 <header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
 <div id="login"><input id="tok" type="password" placeholder="Admin token" autocomplete="current-password"> <button onclick="go()">Open</button> <span id="lerr" class="bad"></span></div>
 <div id="app" style="display:none">
-<div class="jump-bar" id="jumpbar"></div>
-<div id="top"></div>
+<div class="shell"><nav class="side"><button data-tab="files" class="on">Files</button><button data-tab="uploads">Uploads</button><button data-tab="access">Access</button></nav>
+<div class="main"><div class="jump-bar" id="jumpbar"></div>
+<div class="tab on" id="t-files"><div id="fbar"><div id="crumbs"></div><label class="dim"><input id="keep" type="checkbox" checked style="width:auto"> keep names</label>
+<button data-f="new">New folder</button><button data-f="up">Upload</button><button data-f="view">Grid / list</button><input id="pick" type="file" multiple hidden></div>
+<div id="fmsg" class="dim"></div><div id="fm"></div><dialog id="pv"></dialog></div>
+<div class="tab" id="t-uploads"><div id="top"></div>
 <h2 id="dellink-h" style="margin-top:0">Delete by link</h2>
 <div id="dellink"><div id="dlrow"><input id="dl" type="text" placeholder="Paste a file or folder link" autocomplete="off" spellcheck="false"><button onclick="dlCheck()">Check</button></div><div id="dlout" style="margin:8px 0 14px"></div></div>
 <h2 id="uploads-h" style="margin-top:0">Recent uploads</h2>
 <div id="qrow"><input id="q" type="search" placeholder="Search file name, link, IP, status..." autocomplete="off"><span id="qinfo" class="dim"></span></div>
-<div id="uploads"></div>
-<div id="rest"></div>
-</div>
+<div id="uploads"></div></div>
+<div class="tab" id="t-access"><div id="rest"></div></div>
+</div></div></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>new Date(t*1000).toLocaleString([],{dateStyle:'short',timeStyle:'short'}),nf=n=>Number(n).toLocaleString();
@@ -496,11 +622,65 @@ document.addEventListener('click',async e=>{
   try{await api(b.dataset.p,JSON.parse(b.dataset.b));load()}catch(err){alert(err.message)}
 });
 
+let FP='',FI=[],RAW='',GRID=false;
+const $=i=>document.getElementById(i),enc=p=>p.split('/').map(encodeURIComponent).join('/');
+async function files(p){
+  if(p!==undefined)FP=p;
+  try{const r=await api('/api/admin/files?path='+encodeURIComponent(FP));FI=r.items;RAW=r.raw_base;draw()}catch(e){$('fmsg').textContent=e.message}
+}
+function draw(){
+  let acc='';
+  $('crumbs').innerHTML='<a href="#" data-f="go" data-d="">root</a>'+FP.split('/').filter(Boolean).map(s=>{acc+=(acc?'/':'')+s;return ` / <a href="#" data-f="go" data-d="${esc(acc)}">${esc(s)}</a>`}).join('');
+  const b=(f,l,i,c='')=>`<button class="${c}" data-f="${f}" data-i="${i}">${l}</button>`;
+  $('fm').className=GRID?'grid':'';
+  $('fm').innerHTML=FI.map((x,i)=>{
+    const img=!x.dir&&/\\.(png|jpe?g|gif|webp|avif|svg)$/i.test(x.name);
+    const ic=img?`<img class="ic" loading="lazy" alt="" src="${esc(RAW+'/'+enc(x.path))}">`:`<span class="ic">${x.dir?'&#128193;':'&#128196;'}</span>`;
+    return `<div class="f">${ic}<span class="n" data-f="open" data-i="${i}">${esc(x.name)}${x.dir?'':` <span class="dim">${sz(x.size)}</span>`}</span><span class="a">`
+      +(x.dir?'':b('link','Link',i)+b('raw','Raw',i))+b('move','Rename / move',i)+b('del','Delete',i,'red')+'</span></div>';
+  }).join('')||'<p class="dim" style="padding:10px">Empty. Drop files here.</p>';
+  if(FI.some(x=>x.dir)&&FP.split('/').length===1&&FP)$('fmsg').textContent='Note: if this is a GitHub-synced folder, the next sync overwrites manual changes.';
+  else $('fmsg').textContent='';
+}
+async function send(list){
+  let n=0;const errs=[];
+  for(const f of list){
+    $('fmsg').textContent=`Uploading ${++n}/${list.length}: ${f.name}`;
+    const d=new FormData();d.append('file',f);d.append('folder',FP);d.append('keep_name',$('keep').checked);
+    try{const r=await fetch('/api/admin/files/upload',{method:'POST',headers:{Authorization:'Bearer '+T},body:d});if(!r.ok)errs.push((await r.json()).detail)}catch(e){errs.push(e.message)}
+  }
+  await files();if(errs.length)alert(errs.join('\\n'));
+}
+function preview(x){
+  const u=esc(RAW+'/'+enc(x.path)),n=x.name.toLowerCase();
+  const m=/\\.(png|jpe?g|gif|webp|avif|svg)$/.test(n)?`<img src="${u}">`:/\\.(mp4|webm)$/.test(n)?`<video src="${u}" controls></video>`:/\\.(mp3|wav|ogg|m4a)$/.test(n)?`<audio src="${u}" controls></audio>`:/\\.(pdf|txt|md|json|csv|py|c|cpp|js|css)$/.test(n)?`<iframe sandbox src="${u}"></iframe>`:'<p class="dim">No preview.</p>';
+  $('pv').innerHTML=`<p class="mono">${esc(x.path)}</p>${m}<p><a href="/${esc(enc(x.path))}" target="_blank" rel="noopener">Open page</a> <button data-f="close">Close</button></p>`;$('pv').showModal();
+}
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-tab]');
+  if(t){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t.dataset.tab));return}
+  const b=e.target.closest('[data-f]');if(!b)return;e.preventDefault();
+  const f=b.dataset.f,x=FI[b.dataset.i];
+  try{
+    if(f==='go')return files(b.dataset.d);
+    if(f==='view'){GRID=!GRID;return draw()}
+    if(f==='up')return $('pick').click();
+    if(f==='close'){$('pv').close();$('pv').innerHTML='';return}
+    if(f==='open')return x.dir?files(x.path):preview(x);
+    if(f==='link'||f==='raw'){await navigator.clipboard.writeText((f==='raw'?RAW:location.origin)+'/'+enc(x.path));b.textContent='Copied';return}
+    if(f==='new'){const n=prompt('New folder name');if(!n)return;await api('/api/admin/files/mkdir',{path:(FP?FP+'/':'')+n})}
+    if(f==='move'){const d=prompt('New path (old links will stop working)',x.path);if(!d||d===x.path)return;$('fmsg').textContent='Moving...';await api('/api/admin/files/move',{src:x.path,dst:d})}
+    if(f==='del'){if(!confirm(`Permanently delete ${x.path}${x.dir?' and everything in it':''}?`))return;await api('/api/admin/files/delete',{path:x.path})}
+    await files();
+  }catch(err){alert(err.message);files()}
+});
+$('pick').addEventListener('change',e=>{send([...e.target.files]).then(()=>e.target.value='')});
+for(const ev of ['dragover','dragleave','drop'])$('fm').addEventListener(ev,e=>{e.preventDefault();$('fm').classList.toggle('drag',ev==='dragover');if(ev==='drop')send([...e.dataTransfer.files])});
 async function load(first){
   try{
     const s=await api('/api/admin/state?q='+encodeURIComponent(Q));
     document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';document.getElementById('nav').style.display='flex';
-    render(s);if(!timer)timer=setInterval(load,20000);
+    render(s);if(first)files();if(!timer)timer=setInterval(load,20000);
   }catch(e){
     if(first||!T){document.getElementById('lerr').textContent=e.message}
     if(timer){clearInterval(timer);timer=null}
