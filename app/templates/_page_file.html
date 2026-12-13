@@ -43,6 +43,7 @@
         <div class="file-head__actions">
             <button type="button" class="btn btn-primary" data-copy="{{ page_url }}" title="Copy the link to this page on the CDN">{{ icon('copy') }}<span>Copy CDN link</span></button>
             <button type="button" class="btn" data-copy="{{ raw_url }}" title="Copy the direct file link (for embedding)">{{ icon('copy') }}<span>Copy raw link</span></button>
+            <button type="button" class="btn" data-shorten="{{ page_url }}" title="Make a short link to this page and copy it">{{ icon('link') }}<span>Copy short link</span></button>
             <a href="/api/get/{{ path | urlencode }}" class="btn" data-turbo="false">{{ icon('download') }}<span>Download</span></a>
             <a href="{{ raw_url }}" class="btn" data-turbo="false" target="_blank" rel="noopener">{{ icon('external') }}<span>Open raw</span></a>
         </div>

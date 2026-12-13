@@ -1001,3 +1001,28 @@
     });
   }
 })();
+
+// File page: "Copy short link". Delegated, so it survives Turbo page swaps.
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest && e.target.closest('[data-shorten]');
+  if (!btn || btn.disabled) return;
+  const label = btn.querySelector('span');
+  btn.disabled = true;
+  label.textContent = 'Shortening...';
+  try {
+    const res = await fetch('/api/shorten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: btn.dataset.shorten }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Could not shorten the link');
+    try {
+      await navigator.clipboard.writeText(data.masked_url);
+      label.textContent = 'Copied';
+    } catch (err) {
+      window.prompt('Short link', data.masked_url); // clipboard blocked: show it to copy by hand
+      label.textContent = 'Copy short link';
+    }
+  } catch (err) {
+    label.textContent = 'Copy short link';
+    window.alert(err.message);
+  }
+  btn.disabled = false;
+});
