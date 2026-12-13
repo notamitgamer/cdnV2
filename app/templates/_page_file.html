@@ -41,11 +41,16 @@
             </p>
         </div>
         <div class="file-head__actions">
-            <button type="button" class="btn btn-primary" data-copy="{{ page_url }}" title="Copy the link to this page on the CDN">{{ icon('copy') }}<span>Copy CDN link</span></button>
-            <button type="button" class="btn" data-copy="{{ raw_url }}" title="Copy the direct file link (for embedding)">{{ icon('copy') }}<span>Copy raw link</span></button>
-            <button type="button" class="btn" data-shorten="{{ page_url }}" title="Make a short link to this page and copy it">{{ icon('link') }}<span>Copy short link</span></button>
+            <details class="share">
+                <summary class="btn btn-primary">{{ icon('link') }}<span>Share</span></summary>
+                <div class="share__menu">
+                    <button type="button" class="btn" data-copy="{{ page_url }}" title="Copy the link to this page on the CDN">{{ icon('copy') }}<span>Copy CDN link</span></button>
+                    <button type="button" class="btn" data-copy="{{ raw_url }}" title="Copy the direct file link (for embedding)">{{ icon('copy') }}<span>Copy raw link</span></button>
+                    <button type="button" class="btn" data-shorten="{{ page_url }}" title="Make a short link to this page and copy it">{{ icon('link') }}<span>Copy short link</span></button>
+                    <a href="{{ raw_url }}" class="btn" data-turbo="false" target="_blank" rel="noopener">{{ icon('external') }}<span>Open raw</span></a>
+                </div>
+            </details>
             <a href="/api/get/{{ path | urlencode }}" class="btn" data-turbo="false">{{ icon('download') }}<span>Download</span></a>
-            <a href="{{ raw_url }}" class="btn" data-turbo="false" target="_blank" rel="noopener">{{ icon('external') }}<span>Open raw</span></a>
         </div>
     </header>
 
@@ -71,6 +76,15 @@
             <p>No preview for this file type.</p>
         </div>
         {% endif %}
+    </section>
+    <section class="share-info" hidden aria-label="File information">
+        <h2>File information</h2>
+        <dl>
+            <div><dt>Name</dt><dd>{{ filename }}</dd></div>
+            <div><dt>Type</dt><dd>{{ (ext | upper) or 'File' }}</dd></div>
+            <div><dt>Size</dt><dd>{{ file_size_str }}</dd></div>
+            <div><dt>Folder</dt><dd>/{{ path.rsplit('/', 1)[0] if '/' in path else '' }}</dd></div>
+        </dl>
     </section>
     </div>
 </article>

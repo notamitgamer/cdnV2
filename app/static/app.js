@@ -1026,3 +1026,17 @@ document.addEventListener('click', async (e) => {
   }
   btn.disabled = false;
 });
+
+// File page: details card for visitors who came through a short link, and closing the Share menu.
+(function () {
+  'use strict';
+  function reveal() {
+    const card = document.querySelector('.share-info');
+    if (card) card.hidden = !new URLSearchParams(location.search).has('shared');
+  }
+  document.addEventListener('turbo:load', reveal);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reveal); else reveal();
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.share[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+  });
+})();

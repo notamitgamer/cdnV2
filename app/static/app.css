@@ -1202,3 +1202,17 @@ body { font-size: 14px; }
 /* file page: five actions don't fit beside the name, so they sit on their own row */
 .file-head { grid-template-columns: minmax(0, 1fr); }
 .file-head__actions { justify-content: flex-start; }
+
+/* file page: Share menu (dropdown; bottom sheet on phones) and the details card */
+.share { position: relative; }
+.share > summary { list-style: none; cursor: pointer; width: 100%; justify-content: center; }
+.share > summary::-webkit-details-marker { display: none; }
+.share__menu { position: absolute; z-index: 95; top: calc(100% + 6px); left: 0; min-width: 14rem; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md); }
+.file-head__actions .share__menu .btn { justify-content: flex-start; width: 100%; }
+@media (max-width: 640px) { .share__menu { position: fixed; top: auto; left: 0; right: 0; bottom: 0; border-radius: 14px 14px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); } }
+.share-info { margin-top: 1rem; padding: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.share-info[hidden] { display: none; }
+.share-info h2 { margin: 0 0 0.6rem; font-size: 1rem; }
+.share-info dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin: 0; }
+.share-info dt { color: var(--muted); font-size: 0.8rem; }
+.share-info dd { margin: 0; overflow-wrap: anywhere; }

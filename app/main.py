@@ -627,6 +627,10 @@ async def mask_redirect(request: Request, short_id: str):
             detail="Short URL not found",
         )
 
+    # Mark visits to our own file pages so they show the details card (app.js).
+    if destination.startswith(CDN_BASE_URL + "/") and "?" not in destination and "#" not in destination:
+        destination += "?shared"
+
     return RedirectResponse(
         destination,
         status_code=307,
