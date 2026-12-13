@@ -1086,6 +1086,16 @@ html[data-pane-open] body { overflow: hidden; }
 .pane__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0 0.6rem 0 0.9rem; min-height: var(--header-h); }
 .pane__head .wordmark { min-height: 0; }
 .pane__close { display: none; }
+/* hamburger that morphs into an X while the pane is open */
+.burger path { transform-origin: 12px 12px; transition: transform 0.25s var(--ease), opacity 0.15s; }
+html[data-pane-open] .burger path:nth-child(1) { transform: rotate(45deg) translateY(6px); }
+html[data-pane-open] .burger path:nth-child(2) { opacity: 0; }
+html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) translateY(-6px); }
+@media (min-width: 821px) {
+    html:not([data-pane="off"]) .burger path:nth-child(1) { transform: rotate(45deg) translateY(6px); }
+    html:not([data-pane="off"]) .burger path:nth-child(2) { opacity: 0; }
+    html:not([data-pane="off"]) .burger path:nth-child(3) { transform: rotate(-45deg) translateY(-6px); }
+}
 .pane__actions { display: flex; gap: 0.4rem; padding: 0 0.8rem 0.6rem; }
 .pane__actions .btn { flex: 1 1 0; justify-content: center; }
 .pane__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0.2rem 0.4rem 1rem; }
@@ -1129,7 +1139,6 @@ html[data-pane-open] body { overflow: hidden; }
     body { padding-left: var(--pane-w); transition: padding-left 0.2s var(--ease); }
     .site-header { display: none; }
     .pane { overflow: hidden; transition: width 0.2s var(--ease); }
-    .pane__close .pane-ico, .pane__close svg { transition: transform 0.2s var(--ease); }
     .pane__actions .btn, .pane-foot-link { white-space: nowrap; overflow: hidden; }
     .pane__actions .btn > svg, .pane-foot-link > svg { flex: 0 0 auto; }
     .pane__actions .btn > span:last-child, .pane-foot-link > span:last-child, .pane__body, .pane__head .wordmark, .pane__foot-row { transition: opacity 0.2s, visibility 0.2s; }
@@ -1138,7 +1147,6 @@ html[data-pane-open] body { overflow: hidden; }
     html[data-pane="off"] .pane { width: var(--rail-w); }
     html[data-pane="off"] .pane__head { padding: 0 0 0 0.375rem; justify-content: flex-start; }
     html[data-pane="off"] .pane__head .wordmark { display: none; }
-    html[data-pane="off"] .pane__close svg { transform: rotate(180deg); }
     html[data-pane="off"] .pane__actions { flex-direction: column; padding: 0 0.4rem 0.6rem; }
     html[data-pane="off"] .pane__actions .btn { flex: 0 0 auto; justify-content: flex-start; padding-left: calc(0.6rem - 1px); padding-right: 0; border-color: transparent; }
     html[data-pane="off"] .pane__actions .btn > span:last-child, html[data-pane="off"] .pane-foot-link > span:last-child { opacity: 0; }
