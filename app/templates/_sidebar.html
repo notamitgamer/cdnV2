@@ -7,20 +7,20 @@
         <a href="/" class="wordmark" aria-label="Home">
             <img src="/static/icons/logo.svg" alt="" width="26" height="26" decoding="async">
         </a>
-        <button type="button" class="icon-btn pane__close" data-action="pane-toggle" aria-label="Hide sidebar" title="Hide sidebar">{{ icon('chevron-left', 18) }}</button>
+        <button type="button" class="icon-btn pane__close" data-action="pane-toggle" aria-label="Toggle sidebar" title="Toggle sidebar">{{ icon('chevron-left', 18) }}</button>
     </div>
     <div class="pane__actions">
-        <a href="/new" class="btn btn-sm">{{ icon('upload', 14) }}<span>Upload</span></a>
-        <a href="/find" class="btn btn-sm">{{ icon('search', 14) }}<span>Find</span></a>
+        <a href="/new" class="btn btn-sm" title="Upload">{{ icon('upload', 14) }}<span>Upload</span></a>
+        <a href="/find" class="btn btn-sm" title="Find">{{ icon('search', 14) }}<span>Find</span></a>
     </div>
     <div class="pane__body" id="pane-body"></div>
     <nav class="pane__foot" aria-label="Help and info">
         <div class="pane__foot-links">
-            <a href="/documentation" class="pane-foot-link" data-foot="documentation">{{ icon('book', 16) }}<span>Docs</span></a>
-            <a href="/history" class="pane-foot-link" data-foot="history">{{ icon('clock', 16) }}<span>History</span></a>
-            <a href="/stats" class="pane-foot-link" data-foot="stats">{{ icon('bars', 16) }}<span>Stats</span></a>
-            <a href="/shorten" class="pane-foot-link" data-foot="shorten">{{ icon('link', 16) }}<span>URL shortener</span></a>
-            <a href="/gh-sync" class="pane-foot-link" data-foot="gh-sync">{{ icon('sync', 16) }}<span>GitHub sync</span></a>
+            <a href="/documentation" class="pane-foot-link" data-foot="documentation" title="Docs">{{ icon('book', 16) }}<span>Docs</span></a>
+            <a href="/history" class="pane-foot-link" data-foot="history" title="History">{{ icon('clock', 16) }}<span>History</span></a>
+            <a href="/stats" class="pane-foot-link" data-foot="stats" title="Stats">{{ icon('bars', 16) }}<span>Stats</span></a>
+            <a href="/shorten" class="pane-foot-link" data-foot="shorten" title="URL shortener">{{ icon('link', 16) }}<span>URL shortener</span></a>
+            <a href="/gh-sync" class="pane-foot-link" data-foot="gh-sync" title="GitHub sync">{{ icon('sync', 16) }}<span>GitHub sync</span></a>
         </div>
         <div class="pane__foot-row">
             <span class="pane-foot-legal">
