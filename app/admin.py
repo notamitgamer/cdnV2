@@ -592,7 +592,7 @@ dialog img,dialog video{max-width:100%;max-height:75vh}dialog iframe{width:80vw;
 <div class="shell"><nav class="side"><button data-tab="files" class="on">Files</button><button data-tab="uploads">Uploads</button><button data-tab="access">Access</button></nav>
 <div class="main"><div class="jump-bar" id="jumpbar"></div>
 <div class="tab on" id="t-files"><div id="fbar"><div id="crumbs"></div><label class="dim"><input id="keep" type="checkbox" checked style="width:auto"> keep names</label>
-<button data-f="new">New folder</button><button data-f="up">Upload</button><button data-f="view">Grid / list</button><input id="pick" type="file" multiple hidden></div>
+<span id="selbar" hidden><b id="seln"></b> <button data-f="msel">Move</button> <button class="red" data-f="dsel">Delete</button> <button data-f="csel">Clear</button></span><button data-f="all">Select all</button><button data-f="new">New folder</button><button data-f="up">Upload</button><button data-f="view">Grid / list</button><input id="pick" type="file" multiple hidden></div>
 <div id="fmsg" class="dim"></div><div id="fm"></div><dialog id="pv"></dialog></div>
 <div class="tab" id="t-uploads"><div id="top"></div>
 <h2 id="dellink-h" style="margin-top:0">Delete by link</h2>
@@ -623,20 +623,38 @@ document.addEventListener('click',async e=>{
 });
 
 let FP='',FI=[],RAW='',GRID=false;
+const SEL=new Set();
+function selbar(){document.getElementById('selbar').hidden=!SEL.size;document.getElementById('seln').textContent=SEL.size+' selected'}
+document.addEventListener('change',e=>{const c=e.target.closest('[data-s]');if(!c)return;const p=FI[c.dataset.s].path;c.checked?SEL.add(p):SEL.delete(p);selbar()});
+async function bulk(kind){
+  let to='';
+  if(kind==='move'){to=prompt('Move selected into folder (empty = root)',FP);if(to===null)return;to=to.trim().replace(/^\\/+|\\/+$/g,'')}
+  else if(!confirm(`Permanently delete ${SEL.size} selected item(s), including everything inside folders?`))return;
+  const errs=[];let n=0;const list=[...SEL];
+  for(const p of list){
+    $('fmsg').textContent=`${kind==='move'?'Moving':'Deleting'} ${++n}/${list.length}...`;
+    const dst=(to?to+'/':'')+p.split('/').pop();
+    if(kind==='move'&&dst===p)continue;
+    try{await api('/api/admin/files/'+kind,kind==='move'?{src:p,dst}:{path:p});SEL.delete(p)}catch(e){errs.push(p+': '+e.message)}
+  }
+  await files();if(errs.length)alert(errs.join('\\n'));
+}
 const $=i=>document.getElementById(i),enc=p=>p.split('/').map(encodeURIComponent).join('/');
 async function files(p){
-  if(p!==undefined)FP=p;
+  if(p!==undefined&&p!==FP){FP=p;SEL.clear()}
   try{const r=await api('/api/admin/files?path='+encodeURIComponent(FP));FI=r.items;RAW=r.raw_base;draw()}catch(e){$('fmsg').textContent=e.message}
 }
 function draw(){
   let acc='';
+  for(const p of [...SEL])if(!FI.some(x=>x.path===p))SEL.delete(p);
+  selbar();
   $('crumbs').innerHTML='<a href="#" data-f="go" data-d="">root</a>'+FP.split('/').filter(Boolean).map(s=>{acc+=(acc?'/':'')+s;return ` / <a href="#" data-f="go" data-d="${esc(acc)}">${esc(s)}</a>`}).join('');
   const b=(f,l,i,c='')=>`<button class="${c}" data-f="${f}" data-i="${i}">${l}</button>`;
   $('fm').className=GRID?'grid':'';
   $('fm').innerHTML=FI.map((x,i)=>{
     const img=!x.dir&&/\\.(png|jpe?g|gif|webp|avif|svg)$/i.test(x.name);
     const ic=img?`<img class="ic" loading="lazy" alt="" src="${esc(RAW+'/'+enc(x.path))}">`:`<span class="ic">${x.dir?'&#128193;':'&#128196;'}</span>`;
-    return `<div class="f">${ic}<span class="n" data-f="open" data-i="${i}">${esc(x.name)}${x.dir?'':` <span class="dim">${sz(x.size)}</span>`}</span><span class="a">`
+    return `<div class="f"><input type="checkbox" data-s="${i}" aria-label="Select" style="width:auto;flex:none"${SEL.has(x.path)?' checked':''}>${ic}<span class="n" data-f="open" data-i="${i}">${esc(x.name)}${x.dir?'':` <span class="dim">${sz(x.size)}</span>`}</span><span class="a">`
       +(x.dir?'':b('link','Link',i)+b('raw','Raw',i))+b('move','Rename / move',i)+b('del','Delete',i,'red')+'</span></div>';
   }).join('')||'<p class="dim" style="padding:10px">Empty. Drop files here.</p>';
   if(FI.some(x=>x.dir)&&FP.split('/').length===1&&FP)$('fmsg').textContent='Note: if this is a GitHub-synced folder, the next sync overwrites manual changes.';
@@ -663,6 +681,10 @@ document.addEventListener('click',async e=>{
   const f=b.dataset.f,x=FI[b.dataset.i];
   try{
     if(f==='go')return files(b.dataset.d);
+    if(f==='all'){FI.forEach(i=>SEL.add(i.path));return draw()}
+    if(f==='csel'){SEL.clear();return draw()}
+    if(f==='msel')return await bulk('move');
+    if(f==='dsel')return await bulk('delete');
     if(f==='view'){GRID=!GRID;return draw()}
     if(f==='up')return $('pick').click();
     if(f==='close'){$('pv').close();$('pv').innerHTML='';return}
