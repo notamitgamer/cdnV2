@@ -1127,9 +1127,18 @@ html[data-pane-open] body { overflow: hidden; }
     html:not([data-pane="off"]) body { padding-left: var(--pane-w); }
     html:not([data-pane="off"]) .site-header { display: none; }
     html[data-pane="off"] .pane { display: none; }
+    /* pane hidden: the header becomes a slim rail on the left instead of a bar across the top */
+    :root { --rail-w: 3.5rem; }
+    html[data-pane="off"] body { padding-left: var(--rail-w); }
+    html[data-pane="off"] .site-header { position: fixed; top: 0; bottom: 0; left: 0; width: var(--rail-w); border-bottom: 0; border-right: 1px solid var(--border); }
+    html[data-pane="off"] .site-header__inner { flex-direction: column; gap: 0.4rem; padding: 0.6rem 0; }
     html[data-pane="off"] .site-header__inner > .nav-toggle { display: inline-flex; }
+    /* the rail button only ever opens the pane, so it keeps the menu icon */
+    html[data-pane="off"] .nav-toggle .i-open { display: inline-flex; }
+    html[data-pane="off"] .nav-toggle .i-close { display: none; }
+    html[data-pane="off"] .site-header__tools { flex-direction: column; margin-left: 0; min-height: 0; }
     html[data-pane="off"] .site-header__tools .quick-action { display: inline-flex; }
-    html[data-pane="off"] .site-header__tools { margin-left: auto; }
+    html[data-pane="off"] .sel-bar { left: var(--rail-w); }
 }
 
 /* ============================== Selecting files ============================== */
