@@ -1216,3 +1216,4 @@ body { font-size: 14px; }
 .share-info dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin: 0; }
 .share-info dt { color: var(--muted); font-size: 0.8rem; }
 .share-info dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .share__menu { box-shadow: 0 0 0 100vmax rgba(0,0,0,.6); } .share__menu::before { content: ""; width: 2.5rem; height: 4px; margin: 0 auto 6px; border-radius: 2px; background: var(--border-strong); } }
