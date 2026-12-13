@@ -1199,6 +1199,6 @@ body { font-size: 14px; }
 .item-name a.folder-link { font-weight: 500; }
 .list-item, .list-group .input-group, .list-group .filter-input, .list-group .search-input { border-radius: 0; }
 
-/* file page: with five actions, let them drop below the name instead of squeezing it */
-.file-head { flex-wrap: wrap; }
-.file-head__main { flex: 1 1 18rem; min-width: 0; }
+/* file page: five actions don't fit beside the name, so they sit on their own row */
+.file-head { grid-template-columns: minmax(0, 1fr); }
+.file-head__actions { justify-content: flex-start; }
