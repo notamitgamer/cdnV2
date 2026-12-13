@@ -1198,3 +1198,7 @@ body { font-size: 14px; }
 .item-name svg.folder-icon { color: var(--folder); }
 .item-name a.folder-link { font-weight: 500; }
 .list-item, .list-group .input-group, .list-group .filter-input, .list-group .search-input { border-radius: 0; }
+
+/* file page: with five actions, let them drop below the name instead of squeezing it */
+.file-head { flex-wrap: wrap; }
+.file-head__main { flex: 1 1 18rem; min-width: 0; }
