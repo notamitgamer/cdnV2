@@ -1198,3 +1198,16 @@ body { font-size: 14px; }
 .item-name svg.folder-icon { color: var(--folder); }
 .item-name a.folder-link { font-weight: 500; }
 .list-item, .list-group .input-group, .list-group .filter-input, .list-group .search-input { border-radius: 0; }
+
+/* ============================== Share + thumbnails ============================== */
+.share-btn { background: none; border: 0; cursor: pointer; padding: 4px; }
+.thumb { display: none; }
+html[data-view="grid"] body[data-page="listing"] #file-list .list-item { border-radius: 10px; }
+html[data-view="grid"] body[data-page="listing"] #file-list .thumb { display: block; width: 100%; height: 96px; object-fit: cover; border-radius: 6px; }
+html[data-view="grid"] body[data-page="listing"] #file-list .has-thumb .file-icon-list { display: none; }
+#share-box { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; width: min(360px, 92vw); padding: 16px; }
+#share-box::backdrop { background: rgba(0, 0, 0, .6); }
+#share-box p { margin: 0 0 10px; overflow-wrap: anywhere; font-weight: 600; }
+#share-box .btn { width: 100%; justify-content: center; margin-top: 6px; }
+#share-box output { display: block; margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; color: var(--muted); }
+html[data-view="grid"] body[data-page="listing"] #file-list .list-item.has-thumb[data-ext]::after { display: none; }

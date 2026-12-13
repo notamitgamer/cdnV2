@@ -1001,3 +1001,87 @@
     });
   }
 })();
+
+// Folder listings: image thumbnails (grid view) and a Share button on each file.
+// Added from here, not the templates, so server-rendered and locally built pages get it alike.
+(function () {
+  'use strict';
+  const IMG = /\.(png|jpe?g|gif|webp|avif)$/i;
+  const SHARE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>';
+  const raw = (path) => (document.body.dataset.rawBase || '') + path;
+
+  function decorate() {
+    if (document.body.dataset.page !== 'listing') return;
+    document.querySelectorAll('#file-list .list-item').forEach((row) => {
+      const link = row.querySelector('.file-link');
+      const meta = row.querySelector('.item-meta');
+      if (!link || !meta || meta.querySelector('.share-btn')) return;
+      const path = link.getAttribute('href');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'download-icon share-btn';
+      btn.title = 'Share';
+      btn.setAttribute('aria-label', 'Share ' + link.textContent);
+      btn.dataset.share = path;
+      btn.innerHTML = SHARE;
+      meta.appendChild(btn);
+      if (IMG.test(path)) {
+        const img = document.createElement('img');
+        img.className = 'thumb';
+        img.loading = 'lazy';
+        img.alt = '';
+        img.src = raw(path);
+        img.onerror = () => { img.remove(); row.classList.remove('has-thumb'); };
+        row.classList.add('has-thumb');
+        row.querySelector('.item-name').prepend(img);
+      }
+    });
+  }
+
+  function openShare(path) {
+    let box = document.getElementById('share-box');
+    if (box) box.remove();
+    box = document.createElement('dialog');
+    box.id = 'share-box';
+    box.innerHTML = '<p></p><button type="button" class="btn" data-kind="link">Copy link</button>' +
+      '<button type="button" class="btn" data-kind="raw">Copy raw link</button>' +
+      '<button type="button" class="btn" data-kind="short">Copy short link</button>' +
+      '<output></output><button type="button" class="btn" data-kind="close">Close</button>';
+    box.querySelector('p').textContent = decodeURIComponent(path.split('/').pop());
+    const out = box.querySelector('output');
+    box.addEventListener('click', async (e) => {
+      const kind = e.target.dataset && e.target.dataset.kind;
+      if (e.target === box || kind === 'close') return box.remove();
+      if (!kind) return;
+      let url = kind === 'raw' ? raw(path) : location.origin + path;
+      url = new URL(url, location.origin).href;
+      try {
+        if (kind === 'short') {
+          out.textContent = 'Shortening...';
+          const res = await fetch('/api/shorten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Could not shorten');
+          url = data.masked_url;
+        }
+        out.textContent = url; // stays visible, so it can be copied by hand if the clipboard is blocked
+        await navigator.clipboard.writeText(url);
+        out.textContent = 'Copied: ' + url;
+      } catch (err) {
+        if (out.textContent !== url) out.textContent = err.message;
+      }
+    });
+    document.body.appendChild(box);
+    box.showModal();
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('.share-btn');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openShare(btn.dataset.share);
+  }, true);
+  document.addEventListener('turbo:before-cache', () => { const b = document.getElementById('share-box'); if (b) b.remove(); });
+  ['DOMContentLoaded', 'turbo:load', 'turbo:render'].forEach((ev) => document.addEventListener(ev, decorate));
+  if (document.readyState !== 'loading') decorate();
+})();
