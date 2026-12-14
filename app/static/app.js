@@ -393,7 +393,8 @@
       const a = box.querySelector('a[data-full-name]');
       const full = a && a.getAttribute('data-full-name');
       if (!a || !full) return;
-      if (!mobile) { if (a.textContent !== full) a.textContent = full; return; }
+      // folder pages wrap long names in full (see app.css); other lists still cut the middle
+      if (!mobile || document.body.dataset.page === 'listing') { if (a.textContent !== full) a.textContent = full; return; }
       const width = box.clientWidth;
       if (!width) return;
       const icon = box.querySelector('svg');
@@ -1001,3 +1002,226 @@
     });
   }
 })();
+
+// File page: "Copy short link". Delegated, so it survives Turbo page swaps.
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest && e.target.closest('[data-shorten]');
+  if (!btn || btn.disabled) return;
+  const label = btn.querySelector('span');
+  btn.disabled = true;
+  label.textContent = 'Shortening...';
+  try {
+    const res = await fetch('/api/shorten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: btn.dataset.shorten }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Could not shorten the link');
+    try {
+      await navigator.clipboard.writeText(data.masked_url);
+      label.textContent = 'Copied';
+    } catch (err) {
+      window.prompt('Short link', data.masked_url); // clipboard blocked: show it to copy by hand
+      label.textContent = 'Copy short link';
+    }
+  } catch (err) {
+    label.textContent = 'Copy short link';
+    window.alert(err.message);
+  }
+  btn.disabled = false;
+});
+
+// File page: details card for visitors who came through a short link, and closing the Share menu.
+(function () {
+  'use strict';
+  function reveal() {
+    const card = document.querySelector('.share-info');
+    if (card) card.hidden = !new URLSearchParams(location.search).has('shared');
+  }
+  document.addEventListener('turbo:load', reveal);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reveal); else reveal();
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.share[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+  });
+})();
+
+/* Custom sort dropdown. The hidden <select> stays the source of truth; clicks are delegated so
+   fast-navigation and Turbo-restored markup keep working. */
+(function () {
+    function sync() {
+        var s = document.getElementById('sort-select');
+        if (!s) return;
+        var dd = s.parentNode.parentNode.querySelector('.sortdd');
+        if (!dd) {
+            s.classList.add('is-replaced');
+            dd = document.createElement('details');
+            dd.className = 'sortdd';
+            dd.innerHTML = '<summary aria-label="Sort by"><span></span></summary><div class="sortdd__menu"></div>';
+            Array.prototype.forEach.call(s.options, function (o) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.value = o.value;
+                b.textContent = o.text;
+                dd.lastChild.appendChild(b);
+            });
+            // outside the <label>, so a click on the menu is not forwarded to the select
+            s.parentNode.parentNode.insertBefore(dd, s.parentNode.nextSibling);
+            var icon = s.parentNode.querySelector('svg');
+            if (icon) {
+                dd.firstChild.appendChild(icon.cloneNode(true)).style.cssText = 'position:absolute;left:0.6rem;top:50%;transform:translateY(-50%);pointer-events:none';
+                s.parentNode.style.display = 'none';
+            }
+        }
+        var label = s.options[s.selectedIndex].text, sum = dd.firstChild.firstChild;
+        if (sum.textContent !== label) sum.textContent = label;
+        dd.querySelectorAll('button').forEach(function (b) {
+            var on = String(b.value === s.value);
+            if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+        });
+    }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('.sortdd__menu button');
+        var open = document.querySelector('.sortdd[open]');
+        if (b) {
+            var s = document.getElementById('sort-select');
+            s.value = b.value;
+            s.dispatchEvent(new Event('change', { bubbles: true }));
+            sync();
+        }
+        if (open && (b || !open.contains(e.target))) open.open = false;
+    });
+    new MutationObserver(sync).observe(document.documentElement, { childList: true, subtree: true });
+    sync();
+})();
+
+/* Row menu, Type/Added columns, sortable headers, previous/next file. All added on top of the server
+   markup, so the fast-navigation templates stay unchanged. */
+(function () {
+    var cache = {};
+    function folder(dir) {
+        if (!cache[dir]) {
+            cache[dir] = fetch('/api/folder?path=' + encodeURIComponent(dir))
+                .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+                .catch(function () { delete cache[dir]; return []; });
+        }
+        return cache[dir];
+    }
+    function enc(p) { return p.split('/').map(encodeURIComponent).join('/'); }
+    function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        n.className = cls;
+        if (text) n.textContent = text;
+        return n;
+    }
+    function menu(path) {
+        var d = el('details', 'share row-menu');
+        d.innerHTML = '<summary aria-label="More actions">⋮</summary><div class="share__menu">' +
+            '<button type="button" class="btn" data-k="page">Copy CDN link</button>' +
+            '<button type="button" class="btn" data-k="raw">Copy raw link</button>' +
+            '<button type="button" class="btn" data-k="short">Copy short link</button>' +
+            '<a class="btn" data-turbo="false">Download</a></div>';
+        var svg = function (body) { return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>'; };
+        var copy = '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
+        var icons = [copy, copy, '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>', '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'];
+        d.querySelectorAll('.share__menu .btn').forEach(function (b, i) { b.innerHTML = svg(icons[i]) + '<span>' + b.textContent + '</span>'; });
+        var page = location.origin + '/' + enc(path);
+        d.querySelector('[data-k=page]').setAttribute('data-copy', page);
+        d.querySelector('[data-k=raw]').setAttribute('data-copy', document.body.getAttribute('data-raw-base') + '/' + enc(path));
+        d.querySelector('[data-k=short]').setAttribute('data-shorten', page);
+        d.querySelector('a').href = '/api/get/' + enc(path);
+        return d;
+    }
+    function listing() {
+        var list = document.getElementById('file-list');
+        if (!list || document.body.getAttribute('data-page') !== 'listing') return;
+        if (!list.parentNode.querySelector('.cols')) {
+            var head = el('div', 'cols');
+            head.innerHTML = '<button type="button" data-sort="name">Name</button><span class="col-type">Type</span>' +
+                '<span class="col-date">Added</span><button type="button" data-sort="size">Size</button><span></span>';
+            list.parentNode.insertBefore(head, list);
+        }
+        list.querySelectorAll('.list-item').forEach(function (row) {
+            var meta = row.querySelector('.item-meta');
+            if (!meta || meta.querySelector('.col-type')) return;
+            var link = row.querySelector('.file-link');
+            var name = row.getAttribute('data-name');
+            var dot = name.lastIndexOf('.');
+            var type = el('span', 'col-type', !link ? 'Folder' : dot > 0 ? name.slice(dot + 1).toUpperCase() : 'File');
+            var date = el('span', 'col-date', '—');
+            meta.insertBefore(date, meta.firstChild);
+            meta.insertBefore(type, date);
+            if (!link) { meta.append(el('span', 'col-pad col-pad--size'), el('span', 'col-pad col-pad--act')); return; }
+            var path = decodeURIComponent(link.getAttribute('href').slice(1));
+            meta.appendChild(menu(path));
+            folder(path.split('/').slice(0, -1).join('/')).then(function (files) {
+                var f = files.find(function (x) { return x.name === name; });
+                if (f && f.ts) date.textContent = new Date(f.ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+            });
+        });
+    }
+    function pager() {
+        var head = document.querySelector('.file-view__content');
+        if (!head || head.querySelector('.pager')) return;
+        var box = el('nav', 'pager');
+        head.appendChild(box);
+        var path = decodeURIComponent(location.pathname.slice(1));
+        var parts = path.split('/'), name = parts.pop(), dir = parts.join('/');
+        folder(dir).then(function (files) {
+            var names = files.map(function (f) { return f.name; }).sort(function (a, b) { return a.localeCompare(b); });
+            var i = names.indexOf(name);
+            if (i < 0 || names.length < 2) return;
+            [['prev', i - 1, '‹ Previous'], ['next', i + 1, 'Next ›']].forEach(function (s) {
+                if (!names[s[1]]) return;
+                var a = el('a', 'pager__card pager__card--' + s[0]);
+                a.append(el('small', '', s[2]), el('span', '', names[s[1]]));
+                a.rel = s[0];
+                a.href = '/' + enc((dir ? dir + '/' : '') + names[s[1]]);
+                a.title = names[s[1]];
+                box.appendChild(a);
+            });
+        });
+    }
+    function go(rel) {
+        var a = document.querySelector('.pager a[rel=' + rel + ']');
+        if (a) a.click();
+    }
+    document.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea,select,video,audio,pre'))) return;
+        if (e.key === 'ArrowLeft') go('prev');
+        if (e.key === 'ArrowRight') go('next');
+    });
+    var start = null;
+    document.addEventListener('touchstart', function (e) {
+        var t = e.touches[0];
+        start = e.touches.length === 1 && e.target.closest('.preview--image') ? [t.clientX, t.clientY] : null;
+    }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+        if (!start) return;
+        var t = e.changedTouches[0], x = t.clientX - start[0], y = t.clientY - start[1];
+        start = null;
+        if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) go(x > 0 ? 'prev' : 'next');
+    });
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('.cols [data-sort]');
+        var s = document.getElementById('sort-select');
+        if (!b || !s) return;
+        var v = b.getAttribute('data-sort') === 'name' ? (s.value === 'name-desc' ? 'name' : 'name-desc') : (s.value === 'size-desc' ? 'size-asc' : 'size-desc');
+        s.value = v;
+        s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    function arrows() {
+        var s = document.getElementById('sort-select');
+        var head = document.querySelector('.cols');
+        if (s && head) head.setAttribute('data-mode', s.value);
+    }
+    document.addEventListener('change', function (e) { if (e.target.id === 'sort-select') arrows(); });
+    function run() { listing(); pager(); arrows(); }
+    new MutationObserver(run).observe(document.documentElement, { childList: true, subtree: true });
+    run();
+})();
+
+/* A tap outside an open share sheet only closes it; it must not also open the file underneath. */
+window.addEventListener('click', function (e) {
+    var open = document.querySelector('details.share[open]');
+    if (!open || open.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    open.open = false;
+}, true);

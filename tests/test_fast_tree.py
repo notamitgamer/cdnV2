@@ -44,6 +44,8 @@ def node(*args):
 
 
 def norm(html):
+    # link-preview tags are for crawlers, which only ever see the server-rendered page
+    html = re.sub(r'<meta (?:property="og:|name="twitter:)[^>]*>|<script id="discord:component-embed".*?</script>', "", html, flags=re.S)
     return re.sub(r"\s+", " ", html).strip()
 
 

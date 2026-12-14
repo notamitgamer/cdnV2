@@ -60,6 +60,9 @@ jobs:
           HF_BUCKET_ID: ci/placeholder
         run: python tests/test_zip_streaming.py
 
+      - name: Admin file manager
+        run: python tests/test_admin_files.py
+
       - name: Smoke test (app imports, static pages render)
         env:
           HF_BUCKET_ID: ci/placeholder

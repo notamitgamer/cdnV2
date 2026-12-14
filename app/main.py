@@ -627,6 +627,10 @@ async def mask_redirect(request: Request, short_id: str):
             detail="Short URL not found",
         )
 
+    # Mark visits to our own file pages so they show the details card (app.js).
+    if destination.startswith(CDN_BASE_URL + "/") and "?" not in destination and "#" not in destination:
+        destination += "?shared"
+
     return RedirectResponse(
         destination,
         status_code=307,
@@ -973,6 +977,18 @@ async def api_tree(request: Request):
         raise HTTPException(status_code=503, detail="File tree unavailable")
     payload, etag = tree_payload(items)
     return json_response(request, payload, etag)
+
+
+@app.get("/api/folder")
+async def api_folder(path: str = ""):
+    """Files directly inside one folder, with upload times: used for the Added column and previous/next."""
+    folder = path.strip("/")
+    return [
+        {"name": it["name"], "ts": it["ts"]}
+        for it in await _get_full_tree()
+        if not it["is_dir"] and it["name"] != ".gitattributes"
+        and it["path"].rpartition("/")[0] == folder
+    ]
 
 
 @app.get("/api/shell")

@@ -171,7 +171,17 @@
         ? fill(p.visit, { path_json: jsonForScript(path), cdn_url_json: jsonForScript(shell.cdn_base + '/' + path + '/') })
         : '',
     };
-    return shell.html.replace(SLOT_RE, (m) => values[m]);
+    let html = shell.html.replace(SLOT_RE, (m) => values[m]);
+    // The shell is rendered for the root, so give a folder its own tab title and description.
+    // (Link-preview tags stay generic: only crawlers read them, and they always get the server's page.)
+    if (path) {
+      const name = escapeHtml(segs[segs.length - 1]);
+      const about = items.length + (items.length === 1 ? ' item' : ' items') + ' in /' + escapeHtml(path);
+      html = html
+        .replace(/<title>Listing( [^<]*)<\/title>/, (m, site) => '<title>' + name + site + '</title>')
+        .replace(/(<meta name="description" content=")[^"]*(">)/, (m, a, b) => a + about + b);
+    }
+    return html;
   }
 
   // '/a%26b/x/' -> 'a&b/x'; null when the URL is not a plain content path.

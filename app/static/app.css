@@ -1198,3 +1198,113 @@ body { font-size: 14px; }
 .item-name svg.folder-icon { color: var(--folder); }
 .item-name a.folder-link { font-weight: 500; }
 .list-item, .list-group .input-group, .list-group .filter-input, .list-group .search-input { border-radius: 0; }
+
+/* file page: five actions don't fit beside the name, so they sit on their own row */
+.file-head { grid-template-columns: minmax(0, 1fr); }
+.file-head__actions { justify-content: flex-start; }
+
+/* file page: Share menu (dropdown; bottom sheet on phones) and the details card */
+.share { position: relative; }
+.share > summary { list-style: none; cursor: pointer; width: 100%; justify-content: center; }
+.share > summary::-webkit-details-marker { display: none; }
+.share__menu { position: absolute; z-index: 95; top: calc(100% + 6px); left: 0; min-width: 14rem; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md); }
+.file-head__actions .share__menu .btn { justify-content: flex-start; width: 100%; }
+@media (max-width: 640px) { .share__menu { position: fixed; top: auto; left: 0; right: 0; bottom: 0; border-radius: 14px 14px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); } }
+.share-info { margin-top: 1rem; padding: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.share-info[hidden] { display: none; }
+.share-info h2 { margin: 0 0 0.6rem; font-size: 1rem; }
+.share-info dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin: 0; }
+.share-info dt { color: var(--muted); font-size: 0.8rem; }
+.share-info dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .share__menu { box-shadow: 0 0 0 100vmax rgba(0,0,0,.6); } .share__menu::before { content: ""; width: 2.5rem; height: 4px; margin: 0 auto 6px; border-radius: 2px; background: var(--border-strong); } }
+
+/* ---- Drive-like compact folder view (self-contained: delete this block or revert its commit to undo) ---- */
+body[data-page="listing"] { --page-w: 110rem; }
+body[data-page="listing"] .page { padding-top: 0.75rem; }
+body[data-page="listing"] #filter-group { max-width: 45rem; margin-bottom: 0.6rem; }
+body[data-page="listing"] #filter-input { border-radius: 999px; background: var(--surface-2); }
+body[data-page="listing"] .listing-toolbar { margin-bottom: 0.4rem; }
+html:not([data-view="grid"]) body[data-page="listing"] .list-group { border: 0; border-radius: 16px; box-shadow: none; padding: 0 0.5rem 0.5rem; }
+html:not([data-view="grid"]) body[data-page="listing"] .list-group::before {
+    content: "Name" / ""; padding: 0.7rem 0.75rem 0.5rem; font-size: var(--fs-sm); font-weight: 600; border-bottom: 1px solid var(--border);
+}
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .list-item { min-height: 2.5rem; padding: 0.1rem 0.75rem; border-bottom-color: var(--surface-3); }
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name a { font-weight: 500; padding: 0.25rem 0; }
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name svg.folder-icon { fill: currentColor; }
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { min-width: 6rem; font-family: inherit; font-size: var(--fs-sm); }
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .download-icon { width: 2rem; height: 2rem; margin: 0; }
+
+/* ---- Custom sort dropdown (all browsers) ---- */
+.select-wrap select.is-replaced { display: none; }
+.sortdd { position: relative; }
+.sortdd summary { list-style: none; cursor: pointer; min-height: 2.25rem; display: flex; align-items: center; gap: 0.6rem; padding: 0 0.7rem 0 2rem; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); font-size: var(--fs-sm); }
+.sortdd summary::-webkit-details-marker { display: none; }
+.sortdd summary::after { content: "▾" / ""; color: var(--muted); }
+.sortdd__menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; min-width: 11rem; padding: 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.sortdd__menu button { display: block; width: 100%; padding: 0.55rem 0.7rem; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.sortdd__menu button:hover { background: var(--surface-3); }
+.sortdd__menu button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+/* ---- Columns, row menu, previous/next ---- */
+.cols { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem 0.4rem; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); font-weight: 600; }
+.cols button { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cols > :first-child { flex: 1; }
+.cols > :nth-child(4) { width: 6rem; }
+.cols > :last-child { width: 4.5rem; }
+.col-type { width: 5rem; overflow: hidden; text-overflow: ellipsis; }
+.col-date { width: 7rem; }
+.item-meta .col-type, .item-meta .col-date { font-family: var(--font, inherit); font-size: var(--fs-sm); }
+html:not([data-view="grid"]) body[data-page="listing"] .list-group { overflow: visible; }
+html:not([data-view="grid"]) body[data-page="listing"] .list-group::before { display: none; }
+html[data-view="grid"] :is(.cols, .item-meta .col-type, .item-meta .col-date, .row-menu) { display: none; }
+body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 5; }
+.row-menu { position: relative; z-index: 2; }
+.row-menu summary { list-style: none; cursor: pointer; width: 2rem; height: 2rem; display: grid; place-items: center; font-size: 1.1rem; border-radius: var(--r); }
+.row-menu summary::-webkit-details-marker { display: none; }
+@media (max-width: 640px) { .col-type, .col-date { display: none; } .cols > :nth-child(4) { width: auto; } }
+.col-pad--size { width: 6rem; }
+.col-pad--act { width: 4.5rem; }
+.row-menu .share__menu .btn { justify-content: flex-start; width: 100%; font-family: var(--font, inherit); }
+@media (min-width: 641px) { .row-menu .share__menu { left: auto; right: 0; } }
+@media (max-width: 640px) { .col-pad--size { width: auto; } }
+html[data-view="grid"] .col-pad { display: none; }
+/* phones: full file names (wrapped), size under the thumb side, download lives in the row menu */
+@media (max-width: 640px) {
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name a { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .list-item { gap: 0.5rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .download-icon, .col-pad, .cols > :last-child { display: none; }
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { min-width: 4.5rem; text-align: right; }
+    .cols > :nth-child(4) { width: 7rem; text-align: right; }
+}
+/* row menu: look like the file page sheet (not the small mono meta text it sits in) */
+body .row-menu .share__menu { font: 400 1rem/1.5 "Noto Sans", system-ui, sans-serif; color: var(--text); white-space: normal; }
+body .row-menu .share__menu .btn { font: inherit; font-weight: 600; justify-content: flex-start; width: 100%; }
+body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 200; }
+.sortdd summary { position: relative; }
+/* header lines up with the size column on phones, and shows the active sort */
+@media (max-width: 640px) { html:not([data-view="grid"]) .cols > :last-child { display: block; width: 2rem; } }
+.cols[data-mode="default"] [data-sort="name"]::after, .cols[data-mode="name"] [data-sort="name"]::after, .cols[data-mode="size-asc"] [data-sort="size"]::after { content: " ↑" / ""; color: var(--accent); }
+.cols[data-mode="name-desc"] [data-sort="name"]::after, .cols[data-mode="size-desc"] [data-sort="size"]::after { content: " ↓" / ""; color: var(--accent); }
+/* previous / next cards at the end of a file page, like a docs site */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.pager:empty { display: none; }
+.pager__card { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; padding: 0.8rem 1rem; border: 1px solid var(--border); border-radius: 12px; color: var(--text); }
+.pager__card:hover { border-color: var(--accent); text-decoration: none; }
+.pager__card small { color: var(--muted); font-size: var(--fs-sm); }
+.pager__card span { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.pager__card--next { grid-column: 2; text-align: right; }
+/* cards stacked, one line each */
+.pager { grid-template-columns: minmax(0, 1fr); }
+.pager__card--next { grid-column: auto; }
+.pager__card span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* footer: Catppuccin line art (MIT, licence kept in the svg), links, then the existing credit and stats */
+.site-footer { border-top: 0; text-align: center; }
+.site-footer__art { width: min(100% - 2rem, 600px); aspect-ratio: 600 / 75; margin: 0 auto 1.25rem; background: var(--muted); opacity: 0.8; -webkit-mask: url('/static/icons/footer-line.svg') center / contain no-repeat; mask: url('/static/icons/footer-line.svg') center / contain no-repeat; }
+.site-footer__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.25rem; padding: 0 1rem; font-size: var(--fs-sm); }
+.site-footer .site-footer__links a { color: var(--muted); }
+.site-footer .site-footer__links a:hover { color: var(--accent); }
+.site-footer .site-footer__inner { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.3rem; padding-top: 0.9rem; font-size: var(--fs-sm); }
+/* previous / next like VitePress: side by side on wide screens, stacked on phones */
+.pager { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.pager__card--next { grid-column: 2; }
+.pager__card small { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+@media (max-width: 640px) { .pager { grid-template-columns: minmax(0, 1fr); } .pager__card--next { grid-column: auto; } }
