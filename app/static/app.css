@@ -1296,3 +1296,15 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 .pager { grid-template-columns: minmax(0, 1fr); }
 .pager__card--next { grid-column: auto; }
 .pager__card span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* footer: Catppuccin line art (MIT, licence kept in the svg), links, then the existing credit and stats */
+.site-footer { border-top: 0; text-align: center; }
+.site-footer__art { width: min(100% - 2rem, 600px); aspect-ratio: 600 / 75; margin: 0 auto 1.25rem; background: var(--muted); opacity: 0.8; -webkit-mask: url('/static/footer-line.svg') center / contain no-repeat; mask: url('/static/footer-line.svg') center / contain no-repeat; }
+.site-footer__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.25rem; padding: 0 1rem; font-size: var(--fs-sm); }
+.site-footer .site-footer__links a { color: var(--muted); }
+.site-footer .site-footer__links a:hover { color: var(--accent); }
+.site-footer .site-footer__inner { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.3rem; padding-top: 0.9rem; font-size: var(--fs-sm); }
+/* previous / next like VitePress: side by side on wide screens, stacked on phones */
+.pager { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.pager__card--next { grid-column: 2; }
+.pager__card small { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+@media (max-width: 640px) { .pager { grid-template-columns: minmax(0, 1fr); } .pager__card--next { grid-column: auto; } }

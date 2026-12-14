@@ -77,9 +77,20 @@
     </main>
 
     <footer class="site-footer">
+        <div class="site-footer__art" aria-hidden="true"></div>
+        <nav class="site-footer__links" aria-label="Footer">
+            <a href="/documentation">Docs</a>
+            <a href="/new">Upload</a>
+            <a href="/history">History</a>
+            <a href="/stats">Stats</a>
+            <a href="/terms">Terms</a>
+            <a href="/privacy">Privacy</a>
+            <a href="https://github.com/notamitgamer/cdnV2">GitHub</a>
+            <a href="#main" data-turbo="false">Top &uarr;</a>
+        </nav>
         <div class="site-footer__inner">
             <p class="site-footer__about">
-                amit/cdn · built by <a href="https://github.com/notamitgamer">notamitgamer</a><br>
+                &copy; 2026 <a href="https://github.com/notamitgamer">notamitgamer</a> · <a href="https://github.com/notamitgamer/cdnV2/blob/main/LICENSE">MIT License</a><br>
                 nothing here is a permanent fixture.
             </p>
             {% if skeleton %}<!--@stats-->{% elif repo_file_count is defined and repo_file_count is not none %}
