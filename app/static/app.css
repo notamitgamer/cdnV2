@@ -1233,3 +1233,17 @@ html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name a {
 html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name svg.folder-icon { fill: currentColor; }
 html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { min-width: 6rem; font-family: inherit; font-size: var(--fs-sm); }
 html:not([data-view="grid"]) body[data-page="listing"] #file-list .download-icon { width: 2rem; height: 2rem; margin: 0; }
+
+/* ---- Custom sort dropdown (Chromium; other browsers keep the native list) ---- */
+@supports (appearance: base-select) {
+    #sort-select, #sort-select::picker(select) { appearance: base-select; }
+    #sort-select::picker-icon { display: none; }
+    #sort-select::picker(select) {
+        margin-top: 4px; padding: 6px; min-width: 11rem;
+        background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+        border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+    }
+    #sort-select option { padding: 0.55rem 0.7rem; border-radius: 8px; gap: 0.6rem; cursor: pointer; }
+    #sort-select option:hover, #sort-select option:focus-visible { background: var(--surface-3); }
+    #sort-select option:checked { background: var(--accent-soft); color: var(--accent); }
+}
