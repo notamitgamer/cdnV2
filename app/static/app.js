@@ -1117,6 +1117,10 @@ document.addEventListener('click', async (e) => {
             '<button type="button" class="btn" data-k="raw">Copy raw link</button>' +
             '<button type="button" class="btn" data-k="short">Copy short link</button>' +
             '<a class="btn" data-turbo="false">Download</a></div>';
+        var svg = function (body) { return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>'; };
+        var copy = '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
+        var icons = [copy, copy, '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>', '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'];
+        d.querySelectorAll('.share__menu .btn').forEach(function (b, i) { b.innerHTML = svg(icons[i]) + '<span>' + b.textContent + '</span>'; });
         var page = location.origin + '/' + enc(path);
         d.querySelector('[data-k=page]').setAttribute('data-copy', page);
         d.querySelector('[data-k=raw]').setAttribute('data-copy', document.body.getAttribute('data-raw-base') + '/' + enc(path));
@@ -1206,3 +1210,12 @@ document.addEventListener('click', async (e) => {
     new MutationObserver(run).observe(document.documentElement, { childList: true, subtree: true });
     run();
 })();
+
+/* A tap outside an open share sheet only closes it; it must not also open the file underneath. */
+window.addEventListener('click', function (e) {
+    var open = document.querySelector('details.share[open]');
+    if (!open || open.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    open.open = false;
+}, true);

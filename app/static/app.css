@@ -1277,3 +1277,7 @@ html[data-view="grid"] .col-pad { display: none; }
     html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { min-width: 4.5rem; text-align: right; }
     .cols > :nth-child(4) { width: 7rem; text-align: right; }
 }
+/* row menu: look like the file page sheet (not the small mono meta text it sits in) */
+body .row-menu .share__menu { font: 400 1rem/1.5 "Noto Sans", system-ui, sans-serif; color: var(--text); white-space: normal; }
+body .row-menu .share__menu .btn { font: inherit; font-weight: 600; justify-content: flex-start; width: 100%; }
+body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 200; }
