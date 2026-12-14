@@ -1234,16 +1234,13 @@ html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name svg
 html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { min-width: 6rem; font-family: inherit; font-size: var(--fs-sm); }
 html:not([data-view="grid"]) body[data-page="listing"] #file-list .download-icon { width: 2rem; height: 2rem; margin: 0; }
 
-/* ---- Custom sort dropdown (Chromium; other browsers keep the native list) ---- */
-@supports (appearance: base-select) {
-    #sort-select, #sort-select::picker(select) { appearance: base-select; }
-    #sort-select::picker-icon { display: none; }
-    #sort-select::picker(select) {
-        margin-top: 4px; padding: 6px; min-width: 11rem;
-        background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
-        border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5);
-    }
-    #sort-select option { padding: 0.55rem 0.7rem; border-radius: 8px; gap: 0.6rem; cursor: pointer; }
-    #sort-select option:hover, #sort-select option:focus-visible { background: var(--surface-3); }
-    #sort-select option:checked { background: var(--accent-soft); color: var(--accent); }
-}
+/* ---- Custom sort dropdown (all browsers) ---- */
+.select-wrap select.is-replaced { display: none; }
+.sortdd { position: relative; }
+.sortdd summary { list-style: none; cursor: pointer; min-height: 2.25rem; display: flex; align-items: center; gap: 0.6rem; padding: 0 0.7rem 0 2rem; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); font-size: var(--fs-sm); }
+.sortdd summary::-webkit-details-marker { display: none; }
+.sortdd summary::after { content: "▾" / ""; color: var(--muted); }
+.sortdd__menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; min-width: 11rem; padding: 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.sortdd__menu button { display: block; width: 100%; padding: 0.55rem 0.7rem; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.sortdd__menu button:hover { background: var(--surface-3); }
+.sortdd__menu button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }

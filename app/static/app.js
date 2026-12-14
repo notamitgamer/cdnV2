@@ -1040,3 +1040,52 @@ document.addEventListener('click', async (e) => {
     document.querySelectorAll('details.share[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
   });
 })();
+
+/* Custom sort dropdown. The hidden <select> stays the source of truth; clicks are delegated so
+   fast-navigation and Turbo-restored markup keep working. */
+(function () {
+    function sync() {
+        var s = document.getElementById('sort-select');
+        if (!s) return;
+        var dd = s.parentNode.parentNode.querySelector('.sortdd');
+        if (!dd) {
+            s.classList.add('is-replaced');
+            dd = document.createElement('details');
+            dd.className = 'sortdd';
+            dd.innerHTML = '<summary aria-label="Sort by"></summary><div class="sortdd__menu"></div>';
+            Array.prototype.forEach.call(s.options, function (o) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.value = o.value;
+                b.textContent = o.text;
+                dd.lastChild.appendChild(b);
+            });
+            // outside the <label>, so a click on the menu is not forwarded to the select
+            s.parentNode.parentNode.insertBefore(dd, s.parentNode.nextSibling);
+            var icon = s.parentNode.querySelector('svg');
+            if (icon) {
+                dd.appendChild(icon.cloneNode(true)).style.cssText = 'position:absolute;left:0.6rem;top:50%;transform:translateY(-50%);pointer-events:none';
+                s.parentNode.style.display = 'none';
+            }
+        }
+        var label = s.options[s.selectedIndex].text, sum = dd.firstChild;
+        if (sum.textContent !== label) sum.textContent = label;
+        dd.querySelectorAll('button').forEach(function (b) {
+            var on = String(b.value === s.value);
+            if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+        });
+    }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('.sortdd__menu button');
+        var open = document.querySelector('.sortdd[open]');
+        if (b) {
+            var s = document.getElementById('sort-select');
+            s.value = b.value;
+            s.dispatchEvent(new Event('change', { bubbles: true }));
+            sync();
+        }
+        if (open && (b || !open.contains(e.target))) open.open = false;
+    });
+    new MutationObserver(sync).observe(document.documentElement, { childList: true, subtree: true });
+    sync();
+})();
