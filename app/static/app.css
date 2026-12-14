@@ -1298,7 +1298,7 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 .pager__card span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* footer: Catppuccin line art (MIT, licence kept in the svg), links, then the existing credit and stats */
 .site-footer { border-top: 0; text-align: center; }
-.site-footer__art { width: min(100% - 2rem, 600px); aspect-ratio: 600 / 75; margin: 0 auto 1.25rem; background: var(--muted); opacity: 0.8; -webkit-mask: url('/static/footer-line.svg') center / contain no-repeat; mask: url('/static/footer-line.svg') center / contain no-repeat; }
+.site-footer__art { width: min(100% - 2rem, 600px); aspect-ratio: 600 / 75; margin: 0 auto 1.25rem; background: var(--muted); opacity: 0.8; -webkit-mask: url('/static/icons/footer-line.svg') center / contain no-repeat; mask: url('/static/icons/footer-line.svg') center / contain no-repeat; }
 .site-footer__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.25rem; padding: 0 1rem; font-size: var(--fs-sm); }
 .site-footer .site-footer__links a { color: var(--muted); }
 .site-footer .site-footer__links a:hover { color: var(--accent); }
