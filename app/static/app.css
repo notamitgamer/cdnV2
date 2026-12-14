@@ -1298,7 +1298,29 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 .pager__card span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* footer: the "Amit" + sleeping cat mark, links, then the existing credit and stats */
 .site-footer { border-top: 0; text-align: center; }
-.site-footer__art { width: min(100% - 2rem, 600px); aspect-ratio: 600 / 84; margin: 0 auto 1.25rem; background: var(--muted); opacity: 0.8; -webkit-mask: url('/static/icons/amit-mark.svg') center / contain no-repeat; mask: url('/static/icons/amit-mark.svg') center / contain no-repeat; }
+.site-footer__art { display: block; width: min(100% - 2rem, 600px); height: auto; aspect-ratio: 600 / 84; margin: 0 auto 1.25rem; color: var(--muted); opacity: 0.8; }
+.mark-z { opacity: 0; }
+/* The signature writes itself the first time it is seen (app.js sets data-mark), then the cat sleeps. */
+@media (prefers-reduced-motion: no-preference) {
+    html[data-js] .site-footer__art:not([data-mark]) :is(.mark-ink, .mark-dot, .mark-cat) { opacity: 0; }
+    [data-mark="draw"] .mark-ink { stroke-dasharray: 1 2; animation: mark-write 0.8s ease-in-out both; }
+    [data-mark="draw"] .mark-ink--bar { animation-duration: 0.2s; animation-delay: 0.8s; }
+    [data-mark="draw"] .mark-ink--mit { animation-duration: 1.6s; animation-delay: 1s; }
+    [data-mark="draw"] .mark-ink--cross { animation-duration: 0.2s; animation-delay: 2.6s; }
+    [data-mark="draw"] .mark-dot { animation: mark-fade 0.2s 2.8s both; }
+    [data-mark="draw"] .mark-cat { animation: mark-fade 0.7s 2.4s both; }
+    [data-mark] .mark-breathe { transform-origin: 100px 100px; animation: mark-breathe 4s ease-in-out infinite; }
+    [data-mark] .mark-tail { transform-origin: 24px 90px; animation: mark-flick 7s ease-in-out 4s infinite; }
+    [data-mark] .mark-z { animation: mark-z 4s ease-in-out 3s infinite both; }
+    [data-mark] .mark-z--2 { animation-delay: 3.6s; }
+    [data-mark] .mark-z--3 { animation-delay: 4.2s; }
+    [data-mark][data-offscreen] * { animation-play-state: paused; }
+}
+@keyframes mark-write { from { stroke-dashoffset: 1.01; opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes mark-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mark-breathe { 50% { transform: scale(1.012, 1.045); } }
+@keyframes mark-flick { 0%, 80%, 100% { transform: none; } 85% { transform: rotate(-4deg); } 90% { transform: rotate(1deg); } 95% { transform: rotate(-2deg); } }
+@keyframes mark-z { 0% { opacity: 0; transform: translate(-3px, 4px); } 35%, 55% { opacity: 1; } 85%, 100% { opacity: 0; transform: translate(3px, -3px); } }
 .site-footer__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.25rem; padding: 0 1rem; font-size: var(--fs-sm); }
 .site-footer .site-footer__links a { color: var(--muted); }
 .site-footer .site-footer__links a:hover { color: var(--accent); }
