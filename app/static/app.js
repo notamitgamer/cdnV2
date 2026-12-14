@@ -1235,10 +1235,21 @@ window.addEventListener('click', function (e) {
         return;
     }
     var drawn = false, current = null;
+    /* Start the walking cat just past the right edge of the screen, at a steady pace. */
+    function stroll(art) {
+        var box = art.getBoundingClientRect();
+        var scale = box.width / 600;
+        var from = (document.documentElement.clientWidth - box.left) / scale - 400;
+        var walk = Math.min(7, Math.max(2, from * scale / 100));
+        art.style.setProperty('--from', from + 'px');
+        art.style.setProperty('--walk', walk + 's');
+        art.style.setProperty('--rest', (walk + 4.3) + 's');
+    }
     var seen = new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
             var art = en.target;
             if (en.isIntersecting && !art.hasAttribute('data-mark')) {
+                if (!drawn) stroll(art);
                 art.setAttribute('data-mark', drawn ? 'idle' : 'draw');
                 drawn = true;
             }
