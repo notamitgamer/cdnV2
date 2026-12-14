@@ -1269,3 +1269,11 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 @media (min-width: 641px) { .row-menu .share__menu { left: auto; right: 0; } }
 @media (max-width: 640px) { .col-pad--size { width: auto; } }
 html[data-view="grid"] .col-pad { display: none; }
+/* phones: full file names (wrapped), size under the thumb side, download lives in the row menu */
+@media (max-width: 640px) {
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name a { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .list-item { gap: 0.5rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .download-icon, .col-pad, .cols > :last-child { display: none; }
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { min-width: 4.5rem; text-align: right; }
+    .cols > :nth-child(4) { width: 7rem; text-align: right; }
+}

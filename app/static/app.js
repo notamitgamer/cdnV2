@@ -393,7 +393,8 @@
       const a = box.querySelector('a[data-full-name]');
       const full = a && a.getAttribute('data-full-name');
       if (!a || !full) return;
-      if (!mobile) { if (a.textContent !== full) a.textContent = full; return; }
+      // folder pages wrap long names in full (see app.css); other lists still cut the middle
+      if (!mobile || document.body.dataset.page === 'listing') { if (a.textContent !== full) a.textContent = full; return; }
       const width = box.clientWidth;
       if (!width) return;
       const icon = box.querySelector('svg');
