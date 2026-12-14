@@ -1157,7 +1157,7 @@ document.addEventListener('click', async (e) => {
         });
     }
     function pager() {
-        var head = document.querySelector('.file-view .file-head__main');
+        var head = document.querySelector('.file-view__content');
         if (!head || head.querySelector('.pager')) return;
         var box = el('nav', 'pager');
         head.appendChild(box);
@@ -1169,13 +1169,13 @@ document.addEventListener('click', async (e) => {
             if (i < 0 || names.length < 2) return;
             [['prev', i - 1, '‹ Previous'], ['next', i + 1, 'Next ›']].forEach(function (s) {
                 if (!names[s[1]]) return;
-                var a = el('a', 'btn btn-sm', s[2]);
+                var a = el('a', 'pager__card pager__card--' + s[0]);
+                a.append(el('small', '', s[2]), el('span', '', names[s[1]]));
                 a.rel = s[0];
                 a.href = '/' + enc((dir ? dir + '/' : '') + names[s[1]]);
                 a.title = names[s[1]];
                 box.appendChild(a);
             });
-            box.appendChild(el('span', 'pager__count', (i + 1) + ' / ' + names.length));
         });
     }
     function go(rel) {

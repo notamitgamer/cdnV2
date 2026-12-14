@@ -1260,8 +1260,6 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 .row-menu { position: relative; z-index: 2; }
 .row-menu summary { list-style: none; cursor: pointer; width: 2rem; height: 2rem; display: grid; place-items: center; font-size: 1.1rem; border-radius: var(--r); }
 .row-menu summary::-webkit-details-marker { display: none; }
-.pager { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
-.pager__count { color: var(--muted); font-size: var(--fs-sm); }
 @media (max-width: 640px) { .col-type, .col-date { display: none; } .cols > :nth-child(4) { width: auto; } }
 .col-pad--size { width: 6rem; }
 .col-pad--act { width: 4.5rem; }
@@ -1286,3 +1284,11 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 @media (max-width: 640px) { html:not([data-view="grid"]) .cols > :last-child { display: block; width: 2rem; } }
 .cols[data-mode="default"] [data-sort="name"]::after, .cols[data-mode="name"] [data-sort="name"]::after, .cols[data-mode="size-asc"] [data-sort="size"]::after { content: " ↑" / ""; color: var(--accent); }
 .cols[data-mode="name-desc"] [data-sort="name"]::after, .cols[data-mode="size-desc"] [data-sort="size"]::after { content: " ↓" / ""; color: var(--accent); }
+/* previous / next cards at the end of a file page, like a docs site */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.pager:empty { display: none; }
+.pager__card { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; padding: 0.8rem 1rem; border: 1px solid var(--border); border-radius: 12px; color: var(--text); }
+.pager__card:hover { border-color: var(--accent); text-decoration: none; }
+.pager__card small { color: var(--muted); font-size: var(--fs-sm); }
+.pager__card span { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.pager__card--next { grid-column: 2; text-align: right; }
