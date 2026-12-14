@@ -1292,3 +1292,7 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 .pager__card small { color: var(--muted); font-size: var(--fs-sm); }
 .pager__card span { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
 .pager__card--next { grid-column: 2; text-align: right; }
+/* cards stacked, one line each */
+.pager { grid-template-columns: minmax(0, 1fr); }
+.pager__card--next { grid-column: auto; }
+.pager__card span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
