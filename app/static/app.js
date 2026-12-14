@@ -1240,10 +1240,12 @@ window.addEventListener('click', function (e) {
         var box = art.getBoundingClientRect();
         var scale = box.width / 600;
         var from = (document.documentElement.clientWidth - box.left) / scale - 400;
-        var walk = Math.min(7, Math.max(2, from * scale / 100));
+        /* about 65 drawing units a second matches the stride in app.css */
+        var walk = Math.min(9, Math.max(2, from / 65));
         art.style.setProperty('--from', from + 'px');
         art.style.setProperty('--walk', walk + 's');
-        art.style.setProperty('--rest', (walk + 4.3) + 's');
+        art.style.setProperty('--steps', Math.round(walk / 0.22));
+        art.style.setProperty('--rest', (walk + 5) + 's');
     }
     var seen = new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
