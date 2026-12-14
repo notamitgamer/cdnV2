@@ -1202,11 +1202,17 @@ document.addEventListener('click', async (e) => {
         var b = e.target.closest('.cols [data-sort]');
         var s = document.getElementById('sort-select');
         if (!b || !s) return;
-        var v = b.getAttribute('data-sort') === 'name' ? (s.value === 'name' ? 'name-desc' : 'name') : (s.value === 'size-desc' ? 'size-asc' : 'size-desc');
+        var v = b.getAttribute('data-sort') === 'name' ? (s.value === 'name-desc' ? 'name' : 'name-desc') : (s.value === 'size-desc' ? 'size-asc' : 'size-desc');
         s.value = v;
         s.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    function run() { listing(); pager(); }
+    function arrows() {
+        var s = document.getElementById('sort-select');
+        var head = document.querySelector('.cols');
+        if (s && head) head.setAttribute('data-mode', s.value);
+    }
+    document.addEventListener('change', function (e) { if (e.target.id === 'sort-select') arrows(); });
+    function run() { listing(); pager(); arrows(); }
     new MutationObserver(run).observe(document.documentElement, { childList: true, subtree: true });
     run();
 })();

@@ -1282,3 +1282,7 @@ body .row-menu .share__menu { font: 400 1rem/1.5 "Noto Sans", system-ui, sans-se
 body .row-menu .share__menu .btn { font: inherit; font-weight: 600; justify-content: flex-start; width: 100%; }
 body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 200; }
 .sortdd summary { position: relative; }
+/* header lines up with the size column on phones, and shows the active sort */
+@media (max-width: 640px) { html:not([data-view="grid"]) .cols > :last-child { display: block; width: 2rem; } }
+.cols[data-mode="default"] [data-sort="name"]::after, .cols[data-mode="name"] [data-sort="name"]::after, .cols[data-mode="size-asc"] [data-sort="size"]::after { content: " ↑" / ""; color: var(--accent); }
+.cols[data-mode="name-desc"] [data-sort="name"]::after, .cols[data-mode="size-desc"] [data-sort="size"]::after { content: " ↓" / ""; color: var(--accent); }
