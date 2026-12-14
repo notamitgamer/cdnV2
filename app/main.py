@@ -979,6 +979,18 @@ async def api_tree(request: Request):
     return json_response(request, payload, etag)
 
 
+@app.get("/api/folder")
+async def api_folder(path: str = ""):
+    """Files directly inside one folder, with upload times: used for the Added column and previous/next."""
+    folder = path.strip("/")
+    return [
+        {"name": it["name"], "ts": it["ts"]}
+        for it in await _get_full_tree()
+        if not it["is_dir"] and it["name"] != ".gitattributes"
+        and it["path"].rpartition("/")[0] == folder
+    ]
+
+
 @app.get("/api/shell")
 async def api_shell(request: Request):
     """A folder page skeleton plus the HTML fragments the browser fills in locally."""

@@ -1089,3 +1089,119 @@ document.addEventListener('click', async (e) => {
     new MutationObserver(sync).observe(document.documentElement, { childList: true, subtree: true });
     sync();
 })();
+
+/* Row menu, Type/Added columns, sortable headers, previous/next file. All added on top of the server
+   markup, so the fast-navigation templates stay unchanged. */
+(function () {
+    var cache = {};
+    function folder(dir) {
+        if (!cache[dir]) {
+            cache[dir] = fetch('/api/folder?path=' + encodeURIComponent(dir))
+                .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+                .catch(function () { delete cache[dir]; return []; });
+        }
+        return cache[dir];
+    }
+    function enc(p) { return p.split('/').map(encodeURIComponent).join('/'); }
+    function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        n.className = cls;
+        if (text) n.textContent = text;
+        return n;
+    }
+    function menu(path) {
+        var d = el('details', 'share row-menu');
+        d.innerHTML = '<summary aria-label="More actions">⋮</summary><div class="share__menu">' +
+            '<button type="button" class="btn" data-k="page">Copy CDN link</button>' +
+            '<button type="button" class="btn" data-k="raw">Copy raw link</button>' +
+            '<button type="button" class="btn" data-k="short">Copy short link</button>' +
+            '<a class="btn" data-turbo="false">Download</a></div>';
+        var page = location.origin + '/' + enc(path);
+        d.querySelector('[data-k=page]').setAttribute('data-copy', page);
+        d.querySelector('[data-k=raw]').setAttribute('data-copy', document.body.getAttribute('data-raw-base') + '/' + enc(path));
+        d.querySelector('[data-k=short]').setAttribute('data-shorten', page);
+        d.querySelector('a').href = '/api/get/' + enc(path);
+        return d;
+    }
+    function listing() {
+        var list = document.getElementById('file-list');
+        if (!list || document.body.getAttribute('data-page') !== 'listing') return;
+        if (!list.parentNode.querySelector('.cols')) {
+            var head = el('div', 'cols');
+            head.innerHTML = '<button type="button" data-sort="name">Name</button><span class="col-type">Type</span>' +
+                '<span class="col-date">Added</span><button type="button" data-sort="size">Size</button><span></span>';
+            list.parentNode.insertBefore(head, list);
+        }
+        list.querySelectorAll('.list-item').forEach(function (row) {
+            var meta = row.querySelector('.item-meta');
+            if (!meta || meta.querySelector('.col-type')) return;
+            var link = row.querySelector('.file-link');
+            var name = row.getAttribute('data-name');
+            var dot = name.lastIndexOf('.');
+            var type = el('span', 'col-type', !link ? 'Folder' : dot > 0 ? name.slice(dot + 1).toUpperCase() : 'File');
+            var date = el('span', 'col-date', '—');
+            meta.insertBefore(date, meta.firstChild);
+            meta.insertBefore(type, date);
+            if (!link) { meta.append(el('span', 'col-pad col-pad--size'), el('span', 'col-pad col-pad--act')); return; }
+            var path = decodeURIComponent(link.getAttribute('href').slice(1));
+            meta.appendChild(menu(path));
+            folder(path.split('/').slice(0, -1).join('/')).then(function (files) {
+                var f = files.find(function (x) { return x.name === name; });
+                if (f && f.ts) date.textContent = new Date(f.ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+            });
+        });
+    }
+    function pager() {
+        var head = document.querySelector('.file-view .file-head__main');
+        if (!head || head.querySelector('.pager')) return;
+        var box = el('nav', 'pager');
+        head.appendChild(box);
+        var path = decodeURIComponent(location.pathname.slice(1));
+        var parts = path.split('/'), name = parts.pop(), dir = parts.join('/');
+        folder(dir).then(function (files) {
+            var names = files.map(function (f) { return f.name; }).sort(function (a, b) { return a.localeCompare(b); });
+            var i = names.indexOf(name);
+            if (i < 0 || names.length < 2) return;
+            [['prev', i - 1, '‹ Previous'], ['next', i + 1, 'Next ›']].forEach(function (s) {
+                if (!names[s[1]]) return;
+                var a = el('a', 'btn btn-sm', s[2]);
+                a.rel = s[0];
+                a.href = '/' + enc((dir ? dir + '/' : '') + names[s[1]]);
+                a.title = names[s[1]];
+                box.appendChild(a);
+            });
+            box.appendChild(el('span', 'pager__count', (i + 1) + ' / ' + names.length));
+        });
+    }
+    function go(rel) {
+        var a = document.querySelector('.pager a[rel=' + rel + ']');
+        if (a) a.click();
+    }
+    document.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea,select,video,audio,pre'))) return;
+        if (e.key === 'ArrowLeft') go('prev');
+        if (e.key === 'ArrowRight') go('next');
+    });
+    var start = null;
+    document.addEventListener('touchstart', function (e) {
+        var t = e.touches[0];
+        start = e.touches.length === 1 && e.target.closest('.preview--image') ? [t.clientX, t.clientY] : null;
+    }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+        if (!start) return;
+        var t = e.changedTouches[0], x = t.clientX - start[0], y = t.clientY - start[1];
+        start = null;
+        if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) go(x > 0 ? 'prev' : 'next');
+    });
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('.cols [data-sort]');
+        var s = document.getElementById('sort-select');
+        if (!b || !s) return;
+        var v = b.getAttribute('data-sort') === 'name' ? (s.value === 'name' ? 'name-desc' : 'name') : (s.value === 'size-desc' ? 'size-asc' : 'size-desc');
+        s.value = v;
+        s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    function run() { listing(); pager(); }
+    new MutationObserver(run).observe(document.documentElement, { childList: true, subtree: true });
+    run();
+})();
