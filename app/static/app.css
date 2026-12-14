@@ -1281,3 +1281,4 @@ html[data-view="grid"] .col-pad { display: none; }
 body .row-menu .share__menu { font: 400 1rem/1.5 "Noto Sans", system-ui, sans-serif; color: var(--text); white-space: normal; }
 body .row-menu .share__menu .btn { font: inherit; font-weight: 600; justify-content: flex-start; width: 100%; }
 body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 200; }
+.sortdd summary { position: relative; }

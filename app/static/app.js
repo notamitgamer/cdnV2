@@ -1053,7 +1053,7 @@ document.addEventListener('click', async (e) => {
             s.classList.add('is-replaced');
             dd = document.createElement('details');
             dd.className = 'sortdd';
-            dd.innerHTML = '<summary aria-label="Sort by"></summary><div class="sortdd__menu"></div>';
+            dd.innerHTML = '<summary aria-label="Sort by"><span></span></summary><div class="sortdd__menu"></div>';
             Array.prototype.forEach.call(s.options, function (o) {
                 var b = document.createElement('button');
                 b.type = 'button';
@@ -1065,11 +1065,11 @@ document.addEventListener('click', async (e) => {
             s.parentNode.parentNode.insertBefore(dd, s.parentNode.nextSibling);
             var icon = s.parentNode.querySelector('svg');
             if (icon) {
-                dd.appendChild(icon.cloneNode(true)).style.cssText = 'position:absolute;left:0.6rem;top:50%;transform:translateY(-50%);pointer-events:none';
+                dd.firstChild.appendChild(icon.cloneNode(true)).style.cssText = 'position:absolute;left:0.6rem;top:50%;transform:translateY(-50%);pointer-events:none';
                 s.parentNode.style.display = 'none';
             }
         }
-        var label = s.options[s.selectedIndex].text, sum = dd.firstChild;
+        var label = s.options[s.selectedIndex].text, sum = dd.firstChild.firstChild;
         if (sum.textContent !== label) sum.textContent = label;
         dd.querySelectorAll('button').forEach(function (b) {
             var on = String(b.value === s.value);
