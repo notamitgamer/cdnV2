@@ -1217,3 +1217,19 @@ body { font-size: 14px; }
 .share-info dt { color: var(--muted); font-size: 0.8rem; }
 .share-info dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .share__menu { box-shadow: 0 0 0 100vmax rgba(0,0,0,.6); } .share__menu::before { content: ""; width: 2.5rem; height: 4px; margin: 0 auto 6px; border-radius: 2px; background: var(--border-strong); } }
+
+/* ---- Drive-like compact folder view (self-contained: delete this block or revert its commit to undo) ---- */
+body[data-page="listing"] { --page-w: 110rem; }
+body[data-page="listing"] .page { padding-top: 0.75rem; }
+body[data-page="listing"] #filter-group { max-width: 45rem; margin-bottom: 0.6rem; }
+body[data-page="listing"] #filter-input { border-radius: 999px; background: var(--surface-2); }
+body[data-page="listing"] .listing-toolbar { margin-bottom: 0.4rem; }
+html:not([data-view="grid"]) body[data-page="listing"] .list-group { border: 0; border-radius: 16px; box-shadow: none; padding: 0 0.5rem 0.5rem; }
+html:not([data-view="grid"]) body[data-page="listing"] .list-group::before {
+    content: "Name" / ""; padding: 0.7rem 0.75rem 0.5rem; font-size: var(--fs-sm); font-weight: 600; border-bottom: 1px solid var(--border);
+}
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .list-item { min-height: 2.5rem; padding: 0.1rem 0.75rem; border-bottom-color: var(--surface-3); }
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name a { font-weight: 500; padding: 0.25rem 0; }
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name svg.folder-icon { fill: currentColor; }
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { min-width: 6rem; font-family: inherit; font-size: var(--fs-sm); }
+html:not([data-view="grid"]) body[data-page="listing"] #file-list .download-icon { width: 2rem; height: 2rem; margin: 0; }
