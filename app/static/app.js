@@ -1225,3 +1225,36 @@ window.addEventListener('click', function (e) {
     e.stopImmediatePropagation();
     open.open = false;
 }, true);
+
+/* Footer drawing: write the signature once per visit, and pause the cat while it is out of view.
+   Turbo swaps the footer on navigation, so each new one is picked up here. */
+(function () {
+    if (!('IntersectionObserver' in window)) {
+        var still = document.querySelector(".site-footer__art");
+        if (still) still.setAttribute("data-mark", "idle");
+        return;
+    }
+    var drawn = false, current = null;
+    var seen = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+            var art = en.target;
+            if (en.isIntersecting && !art.hasAttribute('data-mark')) {
+                art.setAttribute('data-mark', drawn ? 'idle' : 'draw');
+                drawn = true;
+            }
+            art.toggleAttribute('data-offscreen', !en.isIntersecting);
+        });
+    });
+    function watch() {
+        var art = document.querySelector('.site-footer__art');
+        if (art === current) return;
+        seen.disconnect();
+        current = art;
+        if (art) {
+            if (drawn) art.setAttribute('data-mark', 'idle');
+            seen.observe(art);
+        }
+    }
+    new MutationObserver(watch).observe(document.documentElement, { childList: true, subtree: true });
+    watch();
+})();
