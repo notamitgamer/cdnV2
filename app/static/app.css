@@ -1299,25 +1299,21 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 /* footer: the "Amit" + sleeping cat mark, links, then the existing credit and stats */
 .site-footer { border-top: 0; text-align: center; }
 .site-footer__art { display: block; width: min(100% - 2rem, 600px); height: auto; aspect-ratio: 600 / 84; margin: 0 auto 1.25rem; color: var(--muted); opacity: 0.8; }
-.mark-z, .mark-rig { opacity: 0; }
-.site-footer { overflow-x: clip; }
-.site-footer__art { overflow: visible; }
-.site-footer__art .mark-fill { fill: var(--bg); }
-/* The signature writes itself the first time it is seen (footercat.js sets data-mark), then the cat sleeps. */
+.mark-z { opacity: 0; }
+/* The signature writes itself the first time it is seen (app.js sets data-mark), then the cat sleeps. */
 @media (prefers-reduced-motion: no-preference) {
-    html[data-js] .site-footer__art:not([data-mark]) :is(.mark-ink, .mark-dot, .mark-cat, .mark-cut) { opacity: 0; }
+    html[data-js] .site-footer__art:not([data-mark]) :is(.mark-ink, .mark-dot, .mark-cat) { opacity: 0; }
     [data-mark="draw"] .mark-ink { stroke-dasharray: 1 2; animation: mark-write 0.8s ease-in-out both; }
     [data-mark="draw"] .mark-ink--bar { animation-duration: 0.2s; animation-delay: 0.8s; }
     [data-mark="draw"] .mark-ink--mit { animation-duration: 1.6s; animation-delay: 1s; }
     [data-mark="draw"] .mark-ink--cross { animation-duration: 0.2s; animation-delay: 2.6s; }
     [data-mark="draw"] .mark-dot { animation: mark-fade 0.2s 2.8s both; }
-    /* footercat.js walks the jointed cat in, then swaps it for the sleeping one */
-    [data-mark="draw"] :is(.mark-cat, .mark-cut) { opacity: 0; }
+    [data-mark="draw"] .mark-cat { animation: mark-fade 0.7s 2.4s both; }
     [data-mark] .mark-breathe { transform-origin: 100px 100px; animation: mark-breathe 4s ease-in-out infinite; }
-    [data-mark] .mark-tail:not(.mark-cut), [data-mark="idle"] .mark-cut { transform-origin: 24px 90px; animation: mark-flick 7s ease-in-out 4s infinite; }
-    [data-mark="idle"] .mark-z { animation: mark-z 4s ease-in-out 1s infinite both; }
-    [data-mark="idle"] .mark-z--2 { animation-delay: calc(1s + 0.6s); }
-    [data-mark="idle"] .mark-z--3 { animation-delay: calc(1s + 1.2s); }
+    [data-mark] .mark-tail { transform-origin: 24px 90px; animation: mark-flick 7s ease-in-out 4s infinite; }
+    [data-mark] .mark-z { animation: mark-z 4s ease-in-out 3s infinite both; }
+    [data-mark] .mark-z--2 { animation-delay: 3.6s; }
+    [data-mark] .mark-z--3 { animation-delay: 4.2s; }
     [data-mark][data-offscreen] * { animation-play-state: paused; }
 }
 @keyframes mark-write { from { stroke-dashoffset: 1.01; opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
