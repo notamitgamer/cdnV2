@@ -894,7 +894,9 @@
       img.loading = 'lazy';
       img.decoding = 'async';
       img.onerror = () => { img.remove(); row.classList.remove('has-thumb'); };
-      img.src = base + '/' + path.split('/').map(encodeURIComponent).join('/');
+      const enc = path.split('/').map(encodeURIComponent).join('/');
+      img.dataset.full = base + '/' + enc;
+      img.src = /\.svg$/i.test(path) ? img.dataset.full : '/api/thumb/' + enc;
       row.classList.add('has-thumb');
       $('.item-name', row).prepend(img);
     });

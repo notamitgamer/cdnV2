@@ -147,6 +147,45 @@
     }
   }
 
+  // --- full-screen image viewer (grid view) --------------------------------------------------------
+  function openViewer(start) {
+    const rows = $$('#file-list .list-item.has-thumb').filter((r) => r.offsetParent !== null);
+    let i = rows.indexOf(start);
+    const d = document.createElement('dialog');
+    d.className = 'viewer';
+    d.innerHTML = '<div class="viewer__bar"><button type="button" class="btn btn-sm" data-v="close">Close</button><span class="viewer__name"></span><a class="btn btn-sm" data-v="page">Details</a></div>' +
+      '<div class="viewer__stage"><img alt=""></div>' +
+      '<div class="viewer__bar"><button type="button" class="btn" data-v="prev">Previous</button><button type="button" class="btn" data-v="next">Next</button></div>';
+    const img = $('img', d);
+    const show = (n) => {
+      i = (n + rows.length) % rows.length;
+      img.src = $('.thumb', rows[i]).dataset.full;
+      $('.viewer__name', d).textContent = rows[i].dataset.name;
+      $('[data-v="page"]', d).href = $('a.file-link', rows[i]).getAttribute('href');
+    };
+    d.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-v]');
+      if (!t) return;
+      if (t.dataset.v === 'close') d.close();
+      else if (t.dataset.v === 'prev') show(i - 1);
+      else if (t.dataset.v === 'next') show(i + 1);
+      else d.close();
+    });
+    d.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') show(i - 1); if (e.key === 'ArrowRight') show(i + 1); });
+    let x = null;
+    d.addEventListener('touchstart', (e) => { x = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+    d.addEventListener('touchend', (e) => {
+      if (x === null) return;
+      const dx = e.changedTouches[0].clientX - x;
+      if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1));
+      x = null;
+    }, { passive: true });
+    d.addEventListener('close', () => d.remove());
+    document.body.appendChild(d);
+    d.showModal();
+    show(i);
+  }
+
   // --- events --------------------------------------------------------------------------------------
   // capture on window: run before Turbo / fasttree see the click, so a click on a row while selecting toggles it.
   window.addEventListener('click', (e) => {
@@ -160,6 +199,8 @@
     if (sel.size && !t.closest('.download-icon')) {
       const info = rowInfo(row);
       if (info) { e.preventDefault(); e.stopPropagation(); setSelected(row, !sel.has(info.path)); }
+    } else if (root.getAttribute('data-view') === 'grid' && row.classList.contains('has-thumb') && !t.closest('.download-icon, .row-menu')) {
+      e.preventDefault(); e.stopPropagation(); openViewer(row);
     }
   }, true);
 

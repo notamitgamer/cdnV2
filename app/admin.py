@@ -619,6 +619,13 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 #ask p{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}#ask input{max-width:none;margin-bottom:14px}#ask div{display:flex;justify-content:flex-end;gap:8px}
 #ask .danger{background:var(--danger);border-color:var(--danger);color:var(--on-solid)}
 @media(max-width:720px){.side{border:0;border-bottom:1px solid var(--border);padding:0;min-height:0}.side button{flex:1;text-align:center;border-left:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--accent)}}
+@media(max-width:720px){
+.cards{border:0;background:none;overflow:visible}.cards table,.cards tbody,.cards tr,.cards td{display:block}
+.cards tr:first-child{display:none}.cards tr{border:1px solid var(--border);background:var(--surface);margin-bottom:10px}
+.cards td{white-space:normal;text-align:left;padding:5px 12px;border:0;overflow-wrap:anywhere}
+.cards td[data-l]{display:flex;justify-content:space-between;gap:12px}.cards td[data-l]::before{content:attr(data-l);color:var(--muted);font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em}
+.cards td.name{padding:10px 12px;background:var(--surface-2);font-weight:600}.cards td.act{padding:8px 12px}
+.cards td.empty{padding:14px 12px}}
 </style></head><body>
 <header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
 <div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button><span id="lerr" class="bad" role="alert"></span></div>
@@ -704,7 +711,7 @@ function draw(){
   $('fm').className=GRID?'grid':'';
   $('fm').innerHTML=FI.map((x,i)=>{
     const img=!x.dir&&/\\.(png|jpe?g|gif|webp|avif|svg)$/i.test(x.name);
-    const ic=img?`<img class="ic" loading="lazy" alt="" src="${esc(RAW+'/'+enc(x.path))}">`:`<span class="ic">${x.dir?DIR_ICON:FILE_ICON}</span>`;
+    const ic=img?`<img class="ic" loading="lazy" alt="" src="${esc(/\\.svg$/i.test(x.name)?RAW+'/'+enc(x.path):'/api/thumb/'+enc(x.path))}">`:`<span class="ic">${x.dir?DIR_ICON:FILE_ICON}</span>`;
     return `<div class="f"><input type="checkbox" data-s="${i}" aria-label="Select" style="width:auto;flex:none"${SEL.has(x.path)?' checked':''}>${ic}<span class="n" data-f="open" data-i="${i}">${esc(x.name)}${x.dir?'':` <span class="dim">${sz(x.size)}</span>`}</span><span class="a">`
       +(x.dir?'':b('link','Link',i)+b('raw','Raw',i))+b('move','Rename / move',i)+b('del','Delete',i,'red')+'</span></div>';
   }).join('')||'<p class="dim" style="padding:10px">Empty. Drop files here.</p>';
@@ -816,7 +823,7 @@ function render(s){
   document.getElementById('top').innerHTML=t;
 
   // Single Line Stagit-Style Table for Uploads
-  let u='<div class="table-wrap"><table><tr><th>File</th><th>Time</th><th>IP</th><th>Size</th><th>Via</th><th>Status</th><th></th></tr>';
+  let u='<div class="table-wrap cards"><table><tr><th>File</th><th>Time</th><th>IP</th><th>Size</th><th>Via</th><th>Status</th><th></th></tr>';
   for(const r of s.log){
     const stBadge=r.status==='ok'?'<span class="badge ok">OK</span>':r.status==='deleted'?'<span class="badge dim">DEL</span>':`<span class="badge bad">${esc(r.status)}</span>`;
     const live=r.path&&r.status==='ok';
@@ -825,11 +832,11 @@ function render(s){
     
     u+=`<tr>
       <td class="name">${nameLink}${r.extra?` <span class="dim" style="font-size:11px">(${esc(r.extra)})</span>`:''}</td>
-      <td class="nw">${fmt(r.t)}</td>
-      <td class="mono">${esc(r.ip)}</td>
-      <td class="nw">${sz(r.size)}</td>
-      <td>${esc(r.method)}</td>
-      <td>${stBadge}</td>
+      <td data-l="Time" class="nw">${fmt(r.t)}</td>
+      <td data-l="IP" class="mono">${esc(r.ip)}</td>
+      <td data-l="Size" class="nw">${sz(r.size)}</td>
+      <td data-l="Via">${esc(r.method)}</td>
+      <td data-l="Status">${stBadge}</td>
       <td class="act">${acts}</td>
     </tr>`;
   }
