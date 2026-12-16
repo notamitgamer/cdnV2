@@ -23,12 +23,12 @@
     color-scheme: dark;
 
     /* surfaces */
-    --bg: #0b0d12;
-    --surface: #11141b;
-    --surface-2: #181c25;
-    --surface-3: #222735;
-    --border: #2d3342;
-    --border-strong: #4a5266;
+    --bg: #0c0c0d;
+    --surface: #121213;
+    --surface-2: #19191b;
+    --surface-3: #242427;
+    --border: #333336;
+    --border-strong: #57575c;
 
     /* text */
     --text: #eeeeee;
