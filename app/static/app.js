@@ -168,6 +168,7 @@
       const next = document.documentElement.getAttribute('data-view') === 'grid' ? 'list' : 'grid';
       store.set(VIEW_KEY, next);
       setView(next);
+      addThumbs();
       return;
     }
     if (action === 'clear-history') {
@@ -525,6 +526,16 @@
             '<a href="' + esc(data.batch_url) + '" target="_blank" rel="noopener">' + esc(data.batch_url) + '</a>';
           $('#results').prepend(li);
         }
+        if ((data.files || []).length > 1) {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-sm btn-primary copy-all';
+          btn.textContent = 'Copy all links';
+          btn.setAttribute('data-copy', data.files.map((f) => f.cdn_url || (location.origin + '/' + f.hf_path)).join('\n'));
+          li.appendChild(btn);
+          $('#results').prepend(li);
+        }
         toast(files.length === 1 ? 'Upload complete' : files.length + ' files uploaded');
       } else {
         let msg = 'Upload failed.';
@@ -868,6 +879,26 @@
     btn.setAttribute('aria-label', label);
     btn.setAttribute('title', label);
   }
+  // Image thumbnails, only in grid view, so list view never downloads them. loading=lazy covers the rest.
+  function addThumbs() {
+    if (document.documentElement.getAttribute('data-view') !== 'grid') return;
+    const base = (document.body.dataset.rawBase || '').replace(/\/+$/, '');
+    $$('#file-list .list-item').forEach((row) => {
+      const a = $('a.file-link', row);
+      if (!a || $('.thumb', row) || !/\.(png|jpe?g|gif|webp|avif|svg)$/i.test(row.getAttribute('data-name') || '')) return;
+      let path = a.getAttribute('href').replace(/^\/+/, '');
+      try { path = decodeURIComponent(path); } catch (e) { /* keep as is */ }
+      const img = document.createElement('img');
+      img.className = 'thumb';
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.onerror = () => { img.remove(); row.classList.remove('has-thumb'); };
+      img.src = base + '/' + path.split('/').map(encodeURIComponent).join('/');
+      row.classList.add('has-thumb');
+      $('.item-name', row).prepend(img);
+    });
+  }
   function applyView() {
     const list = $('#file-list');
     const page = document.body && document.body.dataset.page;
@@ -889,6 +920,7 @@
       actions.insertBefore(btn, actions.firstChild);
     }
     setView(store.get(VIEW_KEY, 'list') === 'grid' ? 'grid' : 'list');
+    addThumbs();
     // phone-style floating upload button (shown on small screens only, by CSS)
     if (!$('#fab-upload')) {
       const fab = document.createElement('a');
