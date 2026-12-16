@@ -1327,3 +1327,16 @@ html[data-view="grid"] body[data-page="listing"] #file-list .list-item.has-thumb
 /* sharp icons: square line ends, pointed joins, no rounded rectangles */
 svg[stroke="currentColor"] { stroke-linecap: square; stroke-linejoin: miter; }
 svg[stroke="currentColor"] rect { rx: 0; }
+
+/* custom checkboxes */
+.sel-box { appearance: none; -webkit-appearance: none; border: 1px solid var(--border-strong); background: var(--surface); }
+.sel-box:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / 80% no-repeat; }
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+/* the "go up" chevron is an open line, never filled */
+body[data-page="listing"] #file-list .list-item[data-name=".."] svg.folder-icon { fill: none !important; }
+/* phones: the size sits under the name, so the name gets the whole row */
+@media (max-width: 640px) {
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .list-item:has(.size-label) { padding-bottom: 1.5rem; }
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { position: absolute; left: 4.3rem; bottom: 0.3rem; min-width: 0; text-align: left; font-size: var(--fs-xs); }
+    html:not([data-view="grid"]) .cols > :nth-child(4) { display: none; }
+}

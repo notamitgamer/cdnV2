@@ -1050,12 +1050,12 @@ document.addEventListener('click', async (e) => {
       await navigator.clipboard.writeText(data.masked_url);
       label.textContent = 'Copied';
     } catch (err) {
-      window.prompt('Short link', data.masked_url); // clipboard blocked: show it to copy by hand
+      window.CDN.toast(data.masked_url); // clipboard blocked: show it to copy by hand
       label.textContent = 'Copy short link';
     }
   } catch (err) {
     label.textContent = 'Copy short link';
-    window.alert(err.message);
+    window.CDN.toast(err.message, { type: 'error' });
   }
   btn.disabled = false;
 });
