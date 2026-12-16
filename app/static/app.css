@@ -1324,3 +1324,6 @@ html[data-view="grid"] body[data-page="listing"] #file-list .list-item .thumb { 
 html[data-view="grid"] body[data-page="listing"] #file-list .list-item.has-thumb .item-name svg { display: none; }
 html[data-view="grid"] body[data-page="listing"] #file-list .list-item.has-thumb::after { content: none; }
 .filter-input, .search-input, .input-group--standalone .filter-input { border-radius: var(--r); }
+/* sharp icons: square line ends, pointed joins, no rounded rectangles */
+svg[stroke="currentColor"] { stroke-linecap: square; stroke-linejoin: miter; }
+svg[stroke="currentColor"] rect { rx: 0; }
