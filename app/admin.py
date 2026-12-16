@@ -36,6 +36,8 @@ from .storage import bucket_url, auth_headers, _do_upload_bytes
 router = APIRouter()
 
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
+# Optional second field on the sign-in form. Unset = token only.
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
 _SECRET = os.getenv("ADMIN_DATA_KEY", "") or ADMIN_TOKEN
 GH_ALWAYS_ALLOW = {o.strip().lower() for o in os.getenv("GH_ALWAYS_ALLOW", "notamitgamer").split(",") if o.strip()}
 STATE_PATH = "_admin/state.enc"
@@ -315,7 +317,11 @@ def _require_admin(request: Request) -> None:
         fails.popleft()
     if len(fails) >= 8:
         raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute.")
-    if not hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {ADMIN_TOKEN}"):
+    token_ok = hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {ADMIN_TOKEN}".encode())
+    # sent URL-encoded, because HTTP headers cannot carry non-ASCII text
+    user = unquote(request.headers.get("x-admin-user", ""))
+    user_ok = not ADMIN_USERNAME or hmac.compare_digest(user.encode(), ADMIN_USERNAME.encode())
+    if not (token_ok and user_ok):
         fails.append(now)
         # Cleanup old entries to prevent unbounded growth
         if len(_auth_fails) > _AUTH_FAILS_MAX:
@@ -615,7 +621,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 @media(max-width:720px){.side{border:0;border-bottom:1px solid var(--border);padding:0;min-height:0}.side button{flex:1;text-align:center;border-left:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--accent)}}
 </style></head><body>
 <header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
-<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Enter your admin token to manage files, uploads and access.</p><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button><span id="lerr" class="bad" role="alert"></span></div>
+<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button><span id="lerr" class="bad" role="alert"></span></div>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
 <div class="shell"><nav class="side"><button data-tab="files" class="on">Files</button><button data-tab="uploads">Uploads</button><button data-tab="access">Access</button></nav>
@@ -648,14 +654,15 @@ function ask(msg,o={}){
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>new Date(t*1000).toLocaleString([],{dateStyle:'short',timeStyle:'short'}),nf=n=>Number(n).toLocaleString();
 const sz=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
-let T=sessionStorage.getItem('t')||'',timer=null,Q='',qt=null;
+let U=sessionStorage.getItem('u')||'',T=sessionStorage.getItem('t')||'',timer=null,Q='',qt=null;
 document.getElementById('tok').value='';
+const auth=()=>({Authorization:'Bearer '+T,'X-Admin-User':encodeURIComponent(U)});
 async function api(p,body){
-  const r=await fetch(p,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const r=await fetch(p,{method:body?'POST':'GET',headers:{...auth(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
   if(r.status===401||r.status===429){sessionStorage.removeItem('t');throw new Error((await r.json()).detail)}
   const j=await r.json();if(!r.ok)throw new Error(j.detail||r.status);return j;
 }
-function go(){T=document.getElementById('tok').value.trim();sessionStorage.setItem('t',T);load(true)}
+function go(){U=document.getElementById('usr').value.trim();T=document.getElementById('tok').value.trim();sessionStorage.setItem('u',U);sessionStorage.setItem('t',T);load(true)}
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
 document.addEventListener('click',async e=>{
@@ -664,6 +671,8 @@ document.addEventListener('click',async e=>{
   try{await api(b.dataset.p,JSON.parse(b.dataset.b));load()}catch(err){ask(err.message,{info:true})}
 });
 
+const svg=d=>`<svg width="55%" height="55%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${d}</svg>`;
+const DIR_ICON=svg('<path d="M22 21H2V3h7l2 3h11z"/>'),FILE_ICON=svg('<path d="M14.5 2H4v20h16V7.5zM14 2v6h6"/>');
 let FP='',FI=[],RAW='',GRID=false;
 const SEL=new Set();
 function selbar(){document.getElementById('selbar').hidden=!SEL.size;document.getElementById('seln').textContent=SEL.size+' selected'}
@@ -695,7 +704,7 @@ function draw(){
   $('fm').className=GRID?'grid':'';
   $('fm').innerHTML=FI.map((x,i)=>{
     const img=!x.dir&&/\\.(png|jpe?g|gif|webp|avif|svg)$/i.test(x.name);
-    const ic=img?`<img class="ic" loading="lazy" alt="" src="${esc(RAW+'/'+enc(x.path))}">`:`<span class="ic">${x.dir?'&#128193;':'&#128196;'}</span>`;
+    const ic=img?`<img class="ic" loading="lazy" alt="" src="${esc(RAW+'/'+enc(x.path))}">`:`<span class="ic">${x.dir?DIR_ICON:FILE_ICON}</span>`;
     return `<div class="f"><input type="checkbox" data-s="${i}" aria-label="Select" style="width:auto;flex:none"${SEL.has(x.path)?' checked':''}>${ic}<span class="n" data-f="open" data-i="${i}">${esc(x.name)}${x.dir?'':` <span class="dim">${sz(x.size)}</span>`}</span><span class="a">`
       +(x.dir?'':b('link','Link',i)+b('raw','Raw',i))+b('move','Rename / move',i)+b('del','Delete',i,'red')+'</span></div>';
   }).join('')||'<p class="dim" style="padding:10px">Empty. Drop files here.</p>';
@@ -707,7 +716,7 @@ async function send(list){
   for(const f of list){
     $('fmsg').textContent=`Uploading ${++n}/${list.length}: ${f.name}`;
     const d=new FormData();d.append('file',f);d.append('folder',FP);d.append('keep_name',$('keep').checked);
-    try{const r=await fetch('/api/admin/files/upload',{method:'POST',headers:{Authorization:'Bearer '+T},body:d});if(!r.ok)errs.push((await r.json()).detail)}catch(e){errs.push(e.message)}
+    try{const r=await fetch('/api/admin/files/upload',{method:'POST',headers:auth(),body:d});if(!r.ok)errs.push((await r.json()).detail)}catch(e){errs.push(e.message)}
   }
   await files();if(errs.length)ask(errs.join('\\n'),{info:true});
 }
@@ -774,7 +783,7 @@ async function dlDelete(){
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dl')dlCheck()});
 const GH='/api/admin/gh';
 const empty=(n,t)=>`<tr><td class="empty dim" colspan="${n}">${t}</td></tr>`;
-function logout(){sessionStorage.removeItem('t');T='';if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
+function logout(){sessionStorage.removeItem('t');sessionStorage.removeItem('u');T='';U='';if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
 
 function render(s){
   const banned=s.bans,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
@@ -837,11 +846,11 @@ function render(s){
   r+=`</table></div><p class="dim" style="font-size:12px;margin:8px 0 0">Always allowed: ${esc(s.always_allow.join(', ')||'none')}</p></div></details>`;
 
   const w=s.whoami,kv=(a,b)=>`<tr><td>${a}</td><td class="mono">${esc(b==null||b===''?'-':b)}</td></tr>`;
-  r+=`<details id="who" class="box who"${!w.ok?' open':''}><summary>Your IP: <span class="mono ${w.ok?'ok':'bad'}">${esc(w.detected)}</span> ${w.ok?'&#10003;':'&#10007; looks wrong'}</summary><div class="content"><div class="table-wrap"><table>${kv('X-Forwarded-For',w.x_forwarded_for)}${kv('CF-Connecting-IP',w.cf_connecting_ip)}${kv('Socket peer',w.socket_peer)}${kv('Settings','TRUST_CF_CONNECTING_IP='+(w.trust_cf_header?1:0)+', TRUSTED_PROXY_HOPS='+w.proxy_hops)}</table></div><p class="dim">Must be your real public IP, or bans will hit the wrong address.</p></div></details>`;
+  r+=`<details id="who" class="box who"${!w.ok?' open':''}><summary>Your IP: <span class="mono ${w.ok?'ok':'bad'}">${esc(w.detected)}</span>${w.ok?'':' <span class="bad">looks wrong</span>'}</summary><div class="content"><div class="table-wrap"><table>${kv('X-Forwarded-For',w.x_forwarded_for)}${kv('CF-Connecting-IP',w.cf_connecting_ip)}${kv('Socket peer',w.socket_peer)}${kv('Settings','TRUST_CF_CONNECTING_IP='+(w.trust_cf_header?1:0)+', TRUSTED_PROXY_HOPS='+w.proxy_hops)}</table></div><p class="dim">Must be your real public IP, or bans will hit the wrong address.</p></div></details>`;
   document.getElementById('rest').innerHTML=r;
 }
 document.getElementById('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value.trim();load()},250)});
-document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+for(const id of ['usr','tok'])document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 if(T)load(true);
 </script></body></html>"""
 
