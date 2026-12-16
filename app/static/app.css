@@ -1273,9 +1273,9 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 @media (min-width: 641px) { .row-menu .share__menu { left: auto; right: 0; } }
 @media (max-width: 640px) { .col-pad--size { width: auto; } }
 html[data-view="grid"] .col-pad { display: none; }
-/* phones: full file names (wrapped), size under the thumb side, download lives in the row menu */
+/* phones: one-line file names, size under the thumb side, download lives in the row menu */
 @media (max-width: 640px) {
-    html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name a { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+    html:not([data-view="grid"]) body[data-page="listing"] #file-list .item-name a { line-height: 1.3; }
     html:not([data-view="grid"]) body[data-page="listing"] #file-list .list-item { gap: 0.5rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
     html:not([data-view="grid"]) body[data-page="listing"] #file-list .download-icon, .col-pad, .cols > :last-child { display: none; }
     html:not([data-view="grid"]) body[data-page="listing"] #file-list .size-label { min-width: 4.5rem; text-align: right; }
@@ -1375,3 +1375,6 @@ body[data-page="stats"] { --page-w: 75rem; }
 .viewer__stage { flex: 1; min-height: 0; display: grid; place-items: center; touch-action: pan-y; }
 .viewer__stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer__stage { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+
+/* long names stay on one line everywhere */
+body[data-page="listing"] #file-list .item-name a:not(.x) { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
