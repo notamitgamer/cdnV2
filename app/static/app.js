@@ -889,7 +889,8 @@
       let path = a.getAttribute('href').replace(/^\/+/, '');
       try { path = decodeURIComponent(path); } catch (e) { /* keep as is */ }
       const img = document.createElement('img');
-      img.className = 'thumb';
+      img.className = 'thumb is-loading'; // skeleton until the picture arrives
+      img.onload = () => img.classList.remove('is-loading');
       img.alt = '';
       img.loading = 'lazy';
       img.decoding = 'async';

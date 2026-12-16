@@ -1378,3 +1378,8 @@ body[data-page="stats"] { --page-w: 75rem; }
 
 /* long names stay on one line everywhere */
 body[data-page="listing"] #file-list .item-name a:not(.x) { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* skeleton shimmer while a thumbnail loads */
+#file-list .thumb.is-loading { background: linear-gradient(100deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%) 0 0 / 300% 100%; animation: skeleton 1.2s linear infinite; }
+@keyframes skeleton { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { #file-list .thumb.is-loading { animation: none; } }
