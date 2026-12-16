@@ -20,6 +20,7 @@ from fastapi import FastAPI, Request, File, UploadFile, HTTPException, Form
 from starlette.background import BackgroundTask
 from fastapi.responses import StreamingResponse, HTMLResponse, Response, PlainTextResponse, RedirectResponse, FileResponse
 from .fast_html import FastTemplates
+from .thumbs import router as thumbs_router
 from .fast_tree import tree_payload, shell_payload, json_response
 
 from .storage import (
@@ -46,6 +47,7 @@ from .stats import router as stats_router
 from .admin import router as admin_router, record_upload, is_banned, gh_check, gh_record
 
 app = FastAPI()
+app.include_router(thumbs_router)
 app.include_router(admin_router)
 app.include_router(stats_router)
 templates = FastTemplates(directory="app/templates")

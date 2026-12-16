@@ -22,5 +22,8 @@ services:
       - key: ADMIN_TOKEN
         sync: false
 
+      - key: ADMIN_USERNAME
+        sync: false
+
       - key: ADMIN_DATA_KEY
         sync: false

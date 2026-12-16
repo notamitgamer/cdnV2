@@ -36,6 +36,8 @@ from .storage import bucket_url, auth_headers, _do_upload_bytes
 router = APIRouter()
 
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
+# Optional second field on the sign-in form. Unset = token only.
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
 _SECRET = os.getenv("ADMIN_DATA_KEY", "") or ADMIN_TOKEN
 GH_ALWAYS_ALLOW = {o.strip().lower() for o in os.getenv("GH_ALWAYS_ALLOW", "notamitgamer").split(",") if o.strip()}
 STATE_PATH = "_admin/state.enc"
@@ -315,7 +317,11 @@ def _require_admin(request: Request) -> None:
         fails.popleft()
     if len(fails) >= 8:
         raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute.")
-    if not hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {ADMIN_TOKEN}"):
+    token_ok = hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {ADMIN_TOKEN}".encode())
+    # sent URL-encoded, because HTTP headers cannot carry non-ASCII text
+    user = unquote(request.headers.get("x-admin-user", ""))
+    user_ok = not ADMIN_USERNAME or hmac.compare_digest(user.encode(), ADMIN_USERNAME.encode())
+    if not (token_ok and user_ok):
         fails.append(now)
         # Cleanup old entries to prevent unbounded growth
         if len(_auth_fails) > _AUTH_FAILS_MAX:
@@ -513,6 +519,11 @@ async def admin_delete(request: Request, body: PathBody):
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>CDN admin</title>
 <style>
+@font-face{font-family:"Plex Sans";font-weight:400;font-display:swap;src:url("/static/fonts/plex-sans-400.woff2") format("woff2")}
+@font-face{font-family:"Plex Sans";font-weight:600;font-display:swap;src:url("/static/fonts/plex-sans-600.woff2") format("woff2")}
+@font-face{font-family:"Plex Sans";font-weight:700;font-display:swap;src:url("/static/fonts/plex-sans-700.woff2") format("woff2")}
+@font-face{font-family:"Plex Mono";font-weight:400;font-display:swap;src:url("/static/fonts/plex-mono-400.woff2") format("woff2")}
+@font-face{font-family:"Plex Mono";font-weight:600;font-display:swap;src:url("/static/fonts/plex-mono-600.woff2") format("woff2")}
 @font-face{font-family:"Noto Sans";font-weight:100 900;font-display:swap;src:url("/static/fonts/noto-sans-latin.woff2") format("woff2")}
 /*TOKENS*/
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -585,16 +596,47 @@ details.box .content{margin-top:6px}
 dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--r);max-width:min(900px,94vw)}
 dialog img,dialog video{max-width:100%;max-height:75vh}dialog iframe{width:80vw;max-width:860px;height:75vh;border:0;background:#fff}
 @media(max-width:720px){#fm:not(.grid) .f{flex-wrap:wrap}#fm:not(.grid) .a{width:100%}.shell{display:block}.side{flex-direction:row;width:auto;position:static;margin-bottom:10px}.jump-bar{display:none}}
+/* dashboard skin */
+.bar{border-bottom:1px solid var(--border);padding-bottom:12px}
+h1,h2,th,.tile span,.side button,.jump-bar a{font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em}
+h1{font-size:14px}h2,th{font-size:11px;font-weight:400}
+.tiles{gap:0;border:1px solid var(--border);border-width:1px 0 0 1px}
+.tile{border-width:0 1px 1px 0;padding:14px}.tile b{font-size:28px;font-weight:600;margin-bottom:4px}.tile span{font-size:10px}
+th{background:var(--surface-2)}th,td{padding:11px 12px}
+button{min-height:34px;padding:5px 12px;background:transparent}
+.primary{background:var(--accent-solid);color:var(--accent-contrast);border-color:var(--accent-solid)}button.primary:active{background:var(--accent-solid-hover)}
+.side{width:170px;border-right:1px solid var(--border);padding-right:12px;min-height:60vh}
+.side button{border:0;border-left:2px solid transparent;font-size:12px;padding:10px 12px}.side button.on{border-left-color:var(--accent)}
+input:not([type=checkbox]){border-radius:var(--r);appearance:none;-webkit-appearance:none}input:focus{outline:0;border-color:var(--accent)}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:18px!important;height:18px;padding:0;margin:0;flex:none;vertical-align:middle;border:1px solid var(--border-strong)}
+input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--bg)}
+.f .ic{border-radius:0}
+#login{display:flex;flex-direction:column;align-items:stretch;gap:12px;max-width:380px;margin:12vh auto 0;padding:28px 24px;border:1px solid var(--border);background:var(--surface)}
+#login img{width:44px;height:44px}#login h2{margin:6px 0 0;font:600 24px var(--font);letter-spacing:0;text-transform:none;color:var(--text)}
+#login p{margin:0 0 8px;color:var(--muted)}#login input{flex:none;max-width:none;min-height:44px}#login button{min-height:44px;font-size:14px}
+#ask{width:min(420px,92vw);padding:20px}#ask::backdrop,#pv::backdrop{background:var(--scrim)}
+#ask p{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}#ask input{max-width:none;margin-bottom:14px}#ask div{display:flex;justify-content:flex-end;gap:8px}
+#ask .danger{background:var(--danger);border-color:var(--danger);color:var(--on-solid)}
+@media(max-width:720px){.side{border:0;border-bottom:1px solid var(--border);padding:0;min-height:0}.side button{flex:1;text-align:center;border-left:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--accent)}}
+@media(max-width:720px){
+.cards{border:0;background:none;overflow:visible}.cards table,.cards tbody,.cards tr,.cards td{display:block}
+.cards tr:first-child{display:none}.cards tr{border:1px solid var(--border);background:var(--surface);margin-bottom:10px}
+.cards td{white-space:normal;text-align:left;padding:5px 12px;border:0;overflow-wrap:anywhere}
+.cards td[data-l]{display:flex;justify-content:space-between;gap:12px}.cards td[data-l]::before{content:attr(data-l);color:var(--muted);font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em}
+.cards td.name{padding:10px 12px;background:var(--surface-2);font-weight:600}.cards td.act{padding:8px 12px}
+.cards td.empty{padding:14px 12px}}
 </style></head><body>
 <header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
-<div id="login"><input id="tok" type="password" placeholder="Admin token" autocomplete="current-password"> <button onclick="go()">Open</button> <span id="lerr" class="bad"></span></div>
+<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button><span id="lerr" class="bad" role="alert"></span></div>
+<dialog id="ask"></dialog>
 <div id="app" style="display:none">
 <div class="shell"><nav class="side"><button data-tab="files" class="on">Files</button><button data-tab="uploads">Uploads</button><button data-tab="access">Access</button></nav>
-<div class="main"><div class="jump-bar" id="jumpbar"></div>
+<div class="main"><div id="top"></div><div class="jump-bar" id="jumpbar"></div>
 <div class="tab on" id="t-files"><div id="fbar"><div id="crumbs"></div><label class="dim"><input id="keep" type="checkbox" checked style="width:auto"> keep names</label>
-<span id="selbar" hidden><b id="seln"></b> <button data-f="msel">Move</button> <button class="red" data-f="dsel">Delete</button> <button data-f="csel">Clear</button></span><button data-f="all">Select all</button><button data-f="new">New folder</button><button data-f="up">Upload</button><button data-f="view">Grid / list</button><input id="pick" type="file" multiple hidden></div>
+<span id="selbar" hidden><b id="seln"></b> <button data-f="msel">Move</button> <button class="red" data-f="dsel">Delete</button> <button data-f="csel">Clear</button></span><button data-f="all">Select all</button><button data-f="new">New folder</button><button data-f="up" class="primary">Upload</button><button data-f="view">Grid / list</button><input id="pick" type="file" multiple hidden></div>
 <div id="fmsg" class="dim"></div><div id="fm"></div><dialog id="pv"></dialog></div>
-<div class="tab" id="t-uploads"><div id="top"></div>
+<div class="tab" id="t-uploads">
 <h2 id="dellink-h" style="margin-top:0">Delete by link</h2>
 <div id="dellink"><div id="dlrow"><input id="dl" type="text" placeholder="Paste a file or folder link" autocomplete="off" spellcheck="false"><button onclick="dlCheck()">Check</button></div><div id="dlout" style="margin:8px 0 14px"></div></div>
 <h2 id="uploads-h" style="margin-top:0">Recent uploads</h2>
@@ -603,33 +645,49 @@ dialog img,dialog video{max-width:100%;max-height:75vh}dialog iframe{width:80vw;
 <div class="tab" id="t-access"><div id="rest"></div></div>
 </div></div></div>
 <script>
+// In-page replacement for confirm(), prompt() and alert().
+// Resolves to null on cancel, the typed text for prompts, otherwise true.
+function ask(msg,o={}){
+  const d=document.getElementById('ask'),has=o.value!==undefined;
+  d.innerHTML='<form method="dialog"><p></p>'+(has?'<input aria-label="Value">':'')+'<div>'+(o.info?'':'<button type="button" value="no">Cancel</button>')+'<button value="ok"></button></div></form>';
+  d.querySelector('p').textContent=msg;
+  const ok=d.querySelector('[value=ok]'),i=d.querySelector('input'),no=d.querySelector('[value=no]');
+  ok.textContent=o.ok||'OK';ok.className=o.danger?'danger':'primary';
+  if(i)i.value=o.value;
+  if(no)no.onclick=()=>d.close('no');
+  d.returnValue='';d.showModal();if(i)i.select();
+  return new Promise(res=>d.addEventListener('close',()=>res(d.returnValue==='ok'?(i?i.value:true):null),{once:true}));
+}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>new Date(t*1000).toLocaleString([],{dateStyle:'short',timeStyle:'short'}),nf=n=>Number(n).toLocaleString();
 const sz=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
-let T=sessionStorage.getItem('t')||'',timer=null,Q='',qt=null;
+let U=sessionStorage.getItem('u')||'',T=sessionStorage.getItem('t')||'',timer=null,Q='',qt=null;
 document.getElementById('tok').value='';
+const auth=()=>({Authorization:'Bearer '+T,'X-Admin-User':encodeURIComponent(U)});
 async function api(p,body){
-  const r=await fetch(p,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const r=await fetch(p,{method:body?'POST':'GET',headers:{...auth(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
   if(r.status===401||r.status===429){sessionStorage.removeItem('t');throw new Error((await r.json()).detail)}
   const j=await r.json();if(!r.ok)throw new Error(j.detail||r.status);return j;
 }
-function go(){T=document.getElementById('tok').value.trim();sessionStorage.setItem('t',T);load(true)}
+function go(){U=document.getElementById('usr').value.trim();T=document.getElementById('tok').value.trim();sessionStorage.setItem('u',U);sessionStorage.setItem('t',T);load(true)}
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-p]');if(!b)return;
-  if(b.dataset.ask&&!confirm(b.dataset.ask))return;
-  try{await api(b.dataset.p,JSON.parse(b.dataset.b));load()}catch(err){alert(err.message)}
+  if(b.dataset.ask&&!await ask(b.dataset.ask,{ok:b.textContent,danger:b.classList.contains('red')}))return;
+  try{await api(b.dataset.p,JSON.parse(b.dataset.b));load()}catch(err){ask(err.message,{info:true})}
 });
 
+const svg=d=>`<svg width="55%" height="55%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${d}</svg>`;
+const DIR_ICON=svg('<path d="M22 21H2V3h7l2 3h11z"/>'),FILE_ICON=svg('<path d="M14.5 2H4v20h16V7.5zM14 2v6h6"/>');
 let FP='',FI=[],RAW='',GRID=false;
 const SEL=new Set();
 function selbar(){document.getElementById('selbar').hidden=!SEL.size;document.getElementById('seln').textContent=SEL.size+' selected'}
 document.addEventListener('change',e=>{const c=e.target.closest('[data-s]');if(!c)return;const p=FI[c.dataset.s].path;c.checked?SEL.add(p):SEL.delete(p);selbar()});
 async function bulk(kind){
   let to='';
-  if(kind==='move'){to=prompt('Move selected into folder (empty = root)',FP);if(to===null)return;to=to.trim().replace(/^\\/+|\\/+$/g,'')}
-  else if(!confirm(`Permanently delete ${SEL.size} selected item(s), including everything inside folders?`))return;
+  if(kind==='move'){to=await ask('Move selected into folder (empty = root)',{value:FP,ok:'Move'});if(to===null)return;to=to.trim().replace(/^\\/+|\\/+$/g,'')}
+  else if(!await ask(`Permanently delete ${SEL.size} selected item(s), including everything inside folders?`,{ok:'Delete',danger:true}))return;
   const errs=[];let n=0;const list=[...SEL];
   for(const p of list){
     $('fmsg').textContent=`${kind==='move'?'Moving':'Deleting'} ${++n}/${list.length}...`;
@@ -637,7 +695,7 @@ async function bulk(kind){
     if(kind==='move'&&dst===p)continue;
     try{await api('/api/admin/files/'+kind,kind==='move'?{src:p,dst}:{path:p});SEL.delete(p)}catch(e){errs.push(p+': '+e.message)}
   }
-  await files();if(errs.length)alert(errs.join('\\n'));
+  await files();if(errs.length)ask(errs.join('\\n'),{info:true});
 }
 const $=i=>document.getElementById(i),enc=p=>p.split('/').map(encodeURIComponent).join('/');
 async function files(p){
@@ -653,7 +711,7 @@ function draw(){
   $('fm').className=GRID?'grid':'';
   $('fm').innerHTML=FI.map((x,i)=>{
     const img=!x.dir&&/\\.(png|jpe?g|gif|webp|avif|svg)$/i.test(x.name);
-    const ic=img?`<img class="ic" loading="lazy" alt="" src="${esc(RAW+'/'+enc(x.path))}">`:`<span class="ic">${x.dir?'&#128193;':'&#128196;'}</span>`;
+    const ic=img?`<img class="ic" loading="lazy" alt="" src="${esc(/\\.svg$/i.test(x.name)?RAW+'/'+enc(x.path):'/api/thumb/'+enc(x.path))}">`:`<span class="ic">${x.dir?DIR_ICON:FILE_ICON}</span>`;
     return `<div class="f"><input type="checkbox" data-s="${i}" aria-label="Select" style="width:auto;flex:none"${SEL.has(x.path)?' checked':''}>${ic}<span class="n" data-f="open" data-i="${i}">${esc(x.name)}${x.dir?'':` <span class="dim">${sz(x.size)}</span>`}</span><span class="a">`
       +(x.dir?'':b('link','Link',i)+b('raw','Raw',i))+b('move','Rename / move',i)+b('del','Delete',i,'red')+'</span></div>';
   }).join('')||'<p class="dim" style="padding:10px">Empty. Drop files here.</p>';
@@ -665,9 +723,9 @@ async function send(list){
   for(const f of list){
     $('fmsg').textContent=`Uploading ${++n}/${list.length}: ${f.name}`;
     const d=new FormData();d.append('file',f);d.append('folder',FP);d.append('keep_name',$('keep').checked);
-    try{const r=await fetch('/api/admin/files/upload',{method:'POST',headers:{Authorization:'Bearer '+T},body:d});if(!r.ok)errs.push((await r.json()).detail)}catch(e){errs.push(e.message)}
+    try{const r=await fetch('/api/admin/files/upload',{method:'POST',headers:auth(),body:d});if(!r.ok)errs.push((await r.json()).detail)}catch(e){errs.push(e.message)}
   }
-  await files();if(errs.length)alert(errs.join('\\n'));
+  await files();if(errs.length)ask(errs.join('\\n'),{info:true});
 }
 function preview(x){
   const u=esc(RAW+'/'+enc(x.path)),n=x.name.toLowerCase();
@@ -690,11 +748,11 @@ document.addEventListener('click',async e=>{
     if(f==='close'){$('pv').close();$('pv').innerHTML='';return}
     if(f==='open')return x.dir?files(x.path):preview(x);
     if(f==='link'||f==='raw'){await navigator.clipboard.writeText((f==='raw'?RAW:location.origin)+'/'+enc(x.path));b.textContent='Copied';return}
-    if(f==='new'){const n=prompt('New folder name');if(!n)return;await api('/api/admin/files/mkdir',{path:(FP?FP+'/':'')+n})}
-    if(f==='move'){const d=prompt('New path (old links will stop working)',x.path);if(!d||d===x.path)return;$('fmsg').textContent='Moving...';await api('/api/admin/files/move',{src:x.path,dst:d})}
-    if(f==='del'){if(!confirm(`Permanently delete ${x.path}${x.dir?' and everything in it':''}?`))return;await api('/api/admin/files/delete',{path:x.path})}
+    if(f==='new'){const n=await ask('New folder name',{value:'',ok:'Create'});if(!n)return;await api('/api/admin/files/mkdir',{path:(FP?FP+'/':'')+n})}
+    if(f==='move'){const d=await ask('New path (old links will stop working)',{value:x.path,ok:'Move'});if(!d||d===x.path)return;$('fmsg').textContent='Moving...';await api('/api/admin/files/move',{src:x.path,dst:d})}
+    if(f==='del'){if(!await ask(`Permanently delete ${x.path}${x.dir?' and everything in it':''}?`,{ok:'Delete',danger:true}))return;await api('/api/admin/files/delete',{path:x.path})}
     await files();
-  }catch(err){alert(err.message);files()}
+  }catch(err){ask(err.message,{info:true});files()}
 });
 $('pick').addEventListener('change',e=>{send([...e.target.files]).then(()=>e.target.value='')});
 for(const ev of ['dragover','dragleave','drop'])$('fm').addEventListener(ev,e=>{e.preventDefault();$('fm').classList.toggle('drag',ev==='dragover');if(ev==='drop')send([...e.dataTransfer.files])});
@@ -722,7 +780,7 @@ async function dlCheck(){
   }catch(e){out.innerHTML=`<span class="bad">${esc(e.message)}</span>`}
 }
 async function dlDelete(){
-  if(!DL||!confirm(`Permanently delete ${DL.count} file${DL.count===1?'':'s'} under ${DL.path}?`))return;
+  if(!DL||!await ask(`Permanently delete ${DL.count} file${DL.count===1?'':'s'} under ${DL.path}?`,{ok:'Delete',danger:true}))return;
   const out=document.getElementById('dlout'),v=document.getElementById('dl').value.trim();
   try{
     const r=await api('/api/admin/delete-link',{link:v,confirm_path:DL.path});DL=null;
@@ -732,7 +790,7 @@ async function dlDelete(){
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dl')dlCheck()});
 const GH='/api/admin/gh';
 const empty=(n,t)=>`<tr><td class="empty dim" colspan="${n}">${t}</td></tr>`;
-function logout(){sessionStorage.removeItem('t');T='';if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
+function logout(){sessionStorage.removeItem('t');sessionStorage.removeItem('u');T='';U='';if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
 
 function render(s){
   const banned=s.bans,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
@@ -765,7 +823,7 @@ function render(s){
   document.getElementById('top').innerHTML=t;
 
   // Single Line Stagit-Style Table for Uploads
-  let u='<div class="table-wrap"><table><tr><th>File</th><th>Time</th><th>IP</th><th>Size</th><th>Via</th><th>Status</th><th></th></tr>';
+  let u='<div class="table-wrap cards"><table><tr><th>File</th><th>Time</th><th>IP</th><th>Size</th><th>Via</th><th>Status</th><th></th></tr>';
   for(const r of s.log){
     const stBadge=r.status==='ok'?'<span class="badge ok">OK</span>':r.status==='deleted'?'<span class="badge dim">DEL</span>':`<span class="badge bad">${esc(r.status)}</span>`;
     const live=r.path&&r.status==='ok';
@@ -774,11 +832,11 @@ function render(s){
     
     u+=`<tr>
       <td class="name">${nameLink}${r.extra?` <span class="dim" style="font-size:11px">(${esc(r.extra)})</span>`:''}</td>
-      <td class="nw">${fmt(r.t)}</td>
-      <td class="mono">${esc(r.ip)}</td>
-      <td class="nw">${sz(r.size)}</td>
-      <td>${esc(r.method)}</td>
-      <td>${stBadge}</td>
+      <td data-l="Time" class="nw">${fmt(r.t)}</td>
+      <td data-l="IP" class="mono">${esc(r.ip)}</td>
+      <td data-l="Size" class="nw">${sz(r.size)}</td>
+      <td data-l="Via">${esc(r.method)}</td>
+      <td data-l="Status">${stBadge}</td>
       <td class="act">${acts}</td>
     </tr>`;
   }
@@ -795,11 +853,11 @@ function render(s){
   r+=`</table></div><p class="dim" style="font-size:12px;margin:8px 0 0">Always allowed: ${esc(s.always_allow.join(', ')||'none')}</p></div></details>`;
 
   const w=s.whoami,kv=(a,b)=>`<tr><td>${a}</td><td class="mono">${esc(b==null||b===''?'-':b)}</td></tr>`;
-  r+=`<details id="who" class="box who"${!w.ok?' open':''}><summary>Your IP: <span class="mono ${w.ok?'ok':'bad'}">${esc(w.detected)}</span> ${w.ok?'&#10003;':'&#10007; looks wrong'}</summary><div class="content"><div class="table-wrap"><table>${kv('X-Forwarded-For',w.x_forwarded_for)}${kv('CF-Connecting-IP',w.cf_connecting_ip)}${kv('Socket peer',w.socket_peer)}${kv('Settings','TRUST_CF_CONNECTING_IP='+(w.trust_cf_header?1:0)+', TRUSTED_PROXY_HOPS='+w.proxy_hops)}</table></div><p class="dim">Must be your real public IP, or bans will hit the wrong address.</p></div></details>`;
+  r+=`<details id="who" class="box who"${!w.ok?' open':''}><summary>Your IP: <span class="mono ${w.ok?'ok':'bad'}">${esc(w.detected)}</span>${w.ok?'':' <span class="bad">looks wrong</span>'}</summary><div class="content"><div class="table-wrap"><table>${kv('X-Forwarded-For',w.x_forwarded_for)}${kv('CF-Connecting-IP',w.cf_connecting_ip)}${kv('Socket peer',w.socket_peer)}${kv('Settings','TRUST_CF_CONNECTING_IP='+(w.trust_cf_header?1:0)+', TRUSTED_PROXY_HOPS='+w.proxy_hops)}</table></div><p class="dim">Must be your real public IP, or bans will hit the wrong address.</p></div></details>`;
   document.getElementById('rest').innerHTML=r;
 }
 document.getElementById('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value.trim();load()},250)});
-document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+for(const id of ['usr','tok'])document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 if(T)load(true);
 </script></body></html>"""
 

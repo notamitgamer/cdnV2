@@ -13,17 +13,13 @@
         </div>
     </div>
 
-    <p class="callout callout-warning" role="note">
-        {{ icon('clock', 18) }}
-        <span><strong>Rate limits apply.</strong> Each IP can upload <strong>200&nbsp;MB per hour</strong> (a single file can be at most <strong>200&nbsp;MB</strong>). Uploading from a link is limited to <strong>50&nbsp;MB per hour</strong>. Going over returns an error until your allowance comes back. <a href="/documentation#rate-limits">How rate limits work</a></span>
-    </p>
-
     <label class="dropzone" id="dropzone" for="file-input">
         <span class="dropzone__icon">{{ icon('upload', 26, 1.75) }}</span>
         <span class="dropzone__title">Drag &amp; drop files here</span>
         <span class="dropzone__sub">or <u>click to browse</u> · you can also paste an image · no videos</span>
         <input type="file" id="file-input" class="sr-only" multiple>
     </label>
+    <p class="upload-note">Limits per IP: 200&nbsp;MB per hour and per file, 50&nbsp;MB per hour from links. <a href="/documentation#rate-limits">Details</a></p>
 
     <div class="field">
         <label class="field-label" for="url-input">Or fetch a file from a link</label>

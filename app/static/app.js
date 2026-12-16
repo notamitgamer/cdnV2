@@ -40,8 +40,8 @@
   const ICON = {
     check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
     alert: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
-    file: '<svg class="file-icon-list" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>',
-    folder: '<svg class="folder-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    file: '<svg class="file-icon-list" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H4v20h16V7.5z"/><polyline points="14 2 14 8 20 8"/></svg>',
+    folder: '<svg class="folder-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 21H2V3h7l2 3h11z"/></svg>',
     copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
     download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>',
     upload: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -168,6 +168,7 @@
       const next = document.documentElement.getAttribute('data-view') === 'grid' ? 'list' : 'grid';
       store.set(VIEW_KEY, next);
       setView(next);
+      addThumbs();
       return;
     }
     if (action === 'clear-history') {
@@ -393,8 +394,8 @@
       const a = box.querySelector('a[data-full-name]');
       const full = a && a.getAttribute('data-full-name');
       if (!a || !full) return;
-      // folder pages wrap long names in full (see app.css); other lists still cut the middle
-      if (!mobile || document.body.dataset.page === 'listing') { if (a.textContent !== full) a.textContent = full; return; }
+      // phones cut the middle so the extension stays visible; wider screens use the CSS ellipsis
+      if (!mobile) { if (a.textContent !== full) a.textContent = full; return; }
       const width = box.clientWidth;
       if (!width) return;
       const icon = box.querySelector('svg');
@@ -523,6 +524,16 @@
           li.className = 'queue-item queue-item--group is-done';
           li.innerHTML = '<span class="queue-item__status">All ' + esc((data.files || []).length) + ' files uploaded. Group link:</span>' +
             '<a href="' + esc(data.batch_url) + '" target="_blank" rel="noopener">' + esc(data.batch_url) + '</a>';
+          $('#results').prepend(li);
+        }
+        if ((data.files || []).length > 1) {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-sm btn-primary copy-all';
+          btn.textContent = 'Copy all links';
+          btn.setAttribute('data-copy', data.files.map((f) => f.cdn_url || (location.origin + '/' + f.hf_path)).join('\n'));
+          li.appendChild(btn);
           $('#results').prepend(li);
         }
         toast(files.length === 1 ? 'Upload complete' : files.length + ' files uploaded');
@@ -868,6 +879,29 @@
     btn.setAttribute('aria-label', label);
     btn.setAttribute('title', label);
   }
+  // Image thumbnails, only in grid view, so list view never downloads them. loading=lazy covers the rest.
+  function addThumbs() {
+    if (document.documentElement.getAttribute('data-view') !== 'grid') return;
+    const base = (document.body.dataset.rawBase || '').replace(/\/+$/, '');
+    $$('#file-list .list-item').forEach((row) => {
+      const a = $('a.file-link', row);
+      if (!a || $('.thumb', row) || !/\.(png|jpe?g|gif|webp|avif|svg)$/i.test(row.getAttribute('data-name') || '')) return;
+      let path = a.getAttribute('href').replace(/^\/+/, '');
+      try { path = decodeURIComponent(path); } catch (e) { /* keep as is */ }
+      const img = document.createElement('img');
+      img.className = 'thumb is-loading'; // skeleton until the picture arrives
+      img.onload = () => img.classList.remove('is-loading');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.onerror = () => { img.remove(); row.classList.remove('has-thumb'); };
+      const enc = path.split('/').map(encodeURIComponent).join('/');
+      img.dataset.full = base + '/' + enc;
+      img.src = /\.svg$/i.test(path) ? img.dataset.full : '/api/thumb/' + enc;
+      row.classList.add('has-thumb');
+      $('.item-name', row).prepend(img);
+    });
+  }
   function applyView() {
     const list = $('#file-list');
     const page = document.body && document.body.dataset.page;
@@ -889,6 +923,7 @@
       actions.insertBefore(btn, actions.firstChild);
     }
     setView(store.get(VIEW_KEY, 'list') === 'grid' ? 'grid' : 'list');
+    addThumbs();
     // phone-style floating upload button (shown on small screens only, by CSS)
     if (!$('#fab-upload')) {
       const fab = document.createElement('a');
@@ -1018,12 +1053,12 @@ document.addEventListener('click', async (e) => {
       await navigator.clipboard.writeText(data.masked_url);
       label.textContent = 'Copied';
     } catch (err) {
-      window.prompt('Short link', data.masked_url); // clipboard blocked: show it to copy by hand
+      window.CDN.toast(data.masked_url); // clipboard blocked: show it to copy by hand
       label.textContent = 'Copy short link';
     }
   } catch (err) {
     label.textContent = 'Copy short link';
-    window.alert(err.message);
+    window.CDN.toast(err.message, { type: 'error' });
   }
   btn.disabled = false;
 });
