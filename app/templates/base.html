@@ -95,7 +95,7 @@
                 &copy; 2026 <a href="https://github.com/notamitgamer">notamitgamer</a> · <a href="https://github.com/notamitgamer/cdnV2/blob/main/LICENSE">MIT License</a><br>
                 nothing here is a permanent fixture.
                 {%- if commit_sha %}<br>
-                running commit <a href="https://github.com/notamitgamer/cdnV2/commit/{{ commit_sha }}">{{ commit_sha[:7] }}</a>{% endif %}
+                running commit <a href="https://github.com/notamitgamer/cdnV2/commit/{{ commit_sha }}">{{ commit_sha[:7] }}</a> <span id="commit-status" class="commit-status is-loading" data-sha="{{ commit_sha }}" role="status" aria-label="Checking GitHub for a newer commit"></span>{% endif %}
             </p>
             {% if skeleton %}<!--@stats-->{% elif repo_file_count is defined and repo_file_count is not none %}
             {{ footer_stats(repo_file_count, '' if repo_file_count == 1 else 's', repo_size_str) }}

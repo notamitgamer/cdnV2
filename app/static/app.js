@@ -939,7 +939,32 @@
   // ---------------------------------------------------------------------------------------------
   // lifecycle
   // ---------------------------------------------------------------------------------------------
+  // Footer: compare the running commit with the head of main on GitHub.
+  // The answer is cached for 5 minutes because GitHub allows only 60 anonymous calls an hour.
+  let latestSha = null;
+  let latestAt = 0;
+  function checkCommit() {
+    const el = document.getElementById('commit-status');
+    if (!el) return;
+    if (!latestSha || Date.now() - latestAt > 300000) {
+      latestAt = Date.now();
+      latestSha = fetch('https://api.github.com/repos/notamitgamer/cdnV2/commits/main', { headers: { Accept: 'application/vnd.github.sha' } })
+        .then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); });
+      latestSha.catch(() => { latestSha = null; });
+    }
+    const show = (state, text) => {
+      el.className = 'commit-status ' + state;
+      el.textContent = text;
+      el.removeAttribute('aria-label');
+    };
+    latestSha.then(
+      (sha) => (sha.trim() === el.dataset.sha ? show('is-latest', '✓ latest') : show('is-outdated', '↑ update available')),
+      () => show('is-unknown', "couldn't check"),
+    );
+  }
+
   function init() {
+    checkCommit();
     applyPlaceholders();
     applySort();
     applyView();
