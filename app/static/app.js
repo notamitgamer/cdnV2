@@ -940,15 +940,15 @@
   // lifecycle
   // ---------------------------------------------------------------------------------------------
   // Footer: compare the running commit with the head of main on GitHub.
-  // The answer is cached for 5 minutes because GitHub allows only 60 anonymous calls an hour.
+  // The answer is reused for 1 minute because GitHub allows only 60 anonymous calls an hour.
   let latestSha = null;
   let latestAt = 0;
   function checkCommit() {
     const el = document.getElementById('commit-status');
     if (!el) return;
-    if (!latestSha || Date.now() - latestAt > 300000) {
+    if (!latestSha || Date.now() - latestAt > 60000) {
       latestAt = Date.now();
-      latestSha = fetch('https://api.github.com/repos/notamitgamer/cdnV2/commits/main', { headers: { Accept: 'application/vnd.github.sha' } })
+      latestSha = fetch('https://api.github.com/repos/notamitgamer/cdnV2/commits/main', { cache: 'no-cache', headers: { Accept: 'application/vnd.github.sha' } })
         .then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); });
       latestSha.catch(() => { latestSha = null; });
     }
@@ -963,6 +963,9 @@
       () => show('is-unknown', "couldn't check", '<circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.25h.01"/>'),
     );
   }
+
+  // re-check when the tab or installed app comes back to the front
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkCommit(); });
 
   function init() {
     checkCommit();
