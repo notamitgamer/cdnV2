@@ -93,6 +93,9 @@ def _icon_version() -> str:
 ICON_VERSION = _icon_version()
 templates.env.globals["icon_v"] = ICON_VERSION
 
+# Render sets RENDER_GIT_COMMIT on every deploy; the footer shows it when present.
+templates.env.globals["commit_sha"] = os.getenv("RENDER_GIT_COMMIT", "").strip()
+
 
 def _parse_emoji_ids(raw: str) -> dict:
     """DISCORD_EMOJI_IDS="download=123,raw=456,open=789,folder=1,zip=2" -> {name: id}."""

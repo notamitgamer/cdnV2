@@ -1197,7 +1197,9 @@ html[data-fab-hidden] .fab { transform: translateY(calc(100% + 2rem)); pointer-e
 .pane-tree .pane-link .pane-ico { margin-top: calc((var(--row-h) - 1rem) / 2); }
 
 /* ---- Forgejo-style chrome ---- */
-body { font-size: 14px; }
+/* rem sizes scale from here (18px at the default browser setting); body text comes out just under 16px */
+html { font-size: 112.5%; }
+body { font-size: 0.875rem; }
 .site-header { background: var(--surface); }
 .list-group { background: var(--bg); }
 .list-item { min-height: 2.5rem; padding-top: 0.3rem; padding-bottom: 0.3rem; }
