@@ -1,6 +1,6 @@
 {
-  "name": "amit/cdn",
-  "short_name": "amit/cdn",
+  "name": "cdn",
+  "short_name": "cdn",
   "description": "Static file host for amit's projects. Browse, upload, and grab direct links.",
   "start_url": "/",
   "scope": "/",
