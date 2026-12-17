@@ -1390,3 +1390,4 @@ body[data-page="listing"] #file-list .item-name a:not(.x) { min-width: 0; max-wi
 .commit-status.is-loading { display: inline-block; width: 0.8em; height: 0.8em; vertical-align: -0.05em; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 .commit-status.is-latest { color: var(--success, #4ade80); }
 .commit-status.is-outdated { color: var(--warning, #fbbf24); }
+.commit-status svg { width: 1em; height: 1em; margin-right: 0.25em; vertical-align: -0.125em; }

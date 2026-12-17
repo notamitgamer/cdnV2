@@ -952,14 +952,15 @@
         .then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); });
       latestSha.catch(() => { latestSha = null; });
     }
-    const show = (state, text) => {
+    const svg = (path) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+    const show = (state, text, path) => {
       el.className = 'commit-status ' + state;
-      el.textContent = text;
+      el.innerHTML = svg(path) + text;
       el.removeAttribute('aria-label');
     };
     latestSha.then(
-      (sha) => (sha.trim() === el.dataset.sha ? show('is-latest', '✓ latest') : show('is-outdated', '↑ update available')),
-      () => show('is-unknown', "couldn't check"),
+      (sha) => (sha.trim() === el.dataset.sha ? show('is-latest', 'latest', '<circle cx="8" cy="8" r="6.25"/><path d="M5.25 8.25 7.25 10.25 10.75 6"/>') : show('is-outdated', 'update available', '<circle cx="8" cy="8" r="6.25"/><path d="M8 11V5.25M5.5 7.5 8 5l2.5 2.5"/>')),
+      () => show('is-unknown', "couldn't check", '<circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.25h.01"/>'),
     );
   }
 
