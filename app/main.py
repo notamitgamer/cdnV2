@@ -82,6 +82,18 @@ def _og_logo_version() -> str:
 templates.env.globals["og_logo_v"] = _og_logo_version()
 
 
+def _icon_version() -> str:
+    """Content hash of all app icons. Browsers and installed PWAs only refetch an icon when its URL changes."""
+    h = hashlib.sha1()
+    for path in sorted((STATIC_DIR / "icons").iterdir()):
+        h.update(path.read_bytes())
+    return h.hexdigest()[:8]
+
+
+ICON_VERSION = _icon_version()
+templates.env.globals["icon_v"] = ICON_VERSION
+
+
 def _parse_emoji_ids(raw: str) -> dict:
     """DISCORD_EMOJI_IDS="download=123,raw=456,open=789,folder=1,zip=2" -> {name: id}."""
     out = {}
@@ -156,6 +168,11 @@ async def static_no_cache_root(filename: str, request: Request):
     file_path = STATIC_DIR / filename
     if not file_path.is_file():
         raise HTTPException(status_code=404)
+    if filename == "manifest.json":
+        manifest = json.loads(file_path.read_text(encoding="utf-8"))
+        for entry in manifest["icons"]:
+            entry["src"] += f"?v={ICON_VERSION}"
+        return Response(json.dumps(manifest), media_type="application/manifest+json", headers={"Cache-Control": cache_control})
     if filename in _REVALIDATE_FILES and "gzip" in request.headers.get("accept-encoding", "").lower():
         media = "text/css" if filename.endswith(".css") else "text/javascript"
         return Response(
