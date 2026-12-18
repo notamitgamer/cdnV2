@@ -1157,17 +1157,17 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
     .pane > * { width: var(--pane-w); flex-shrink: 0; }
     .pane-backdrop { display: none; }
     .pane__head { display: none; }
-    .pane__actions { padding-top: 0.6rem; }
     .pane__actions .btn, .pane-foot-link { white-space: nowrap; overflow: hidden; }
     .pane__actions .btn > svg, .pane-foot-link > svg { flex: 0 0 auto; }
     .pane__actions .btn > span:last-child, .pane-foot-link > span:last-child, .pane__body, .pane__foot-row { transition: opacity 0.2s, visibility 0.2s; }
 
-    /* collapsed: the same pane, just narrower; the icon column stays where it is */
-    html[data-pane="off"] .pane__actions { flex-direction: column; padding: 0.6rem 0.4rem; }
-    html[data-pane="off"] .pane__actions .btn { flex: 0 0 auto; justify-content: flex-start; padding-left: calc(0.6rem - 1px); padding-right: 0; border-color: transparent; }
+    /* Same layout in both states: only the width changes, so no icon ever moves. Buttons are stacked with the
+       icon at a fixed x; collapsing just clips the labels and fades the border. */
+    .pane__actions { flex-direction: column; padding: 0.6rem 0.4rem; }
+    .pane__actions .btn { flex: 0 0 auto; justify-content: flex-start; padding-left: calc(0.6rem - 1px); padding-right: 0; transition: border-color 0.2s; }
+    html[data-pane="off"] .pane__actions .btn { border-color: transparent; }
     html[data-pane="off"] .pane__actions .btn > span:last-child, html[data-pane="off"] .pane-foot-link > span:last-child { opacity: 0; }
     html[data-pane="off"] .pane__body, html[data-pane="off"] .pane__foot-row { opacity: 0; visibility: hidden; }
-    html[data-pane="off"] .pane__foot-row { height: 0; overflow: hidden; }
     .sel-bar { left: var(--side-w); }
 }
 @media (prefers-reduced-motion: reduce) { :root { transition: none; } }
