@@ -1151,6 +1151,9 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
     .site-header__tools .quick-action { display: inline-flex; }
     .nav-toggle .i-open, .nav-toggle[aria-expanded] .i-close { display: none; }
     .nav-toggle .i-side { display: inline-flex; }
+    /* the left panel of the icon fills in while the sidebar is open */
+    .nav-toggle .side-fill { fill: currentColor; stroke: none; opacity: 0; transition: opacity 0.28s var(--ease); }
+    html:not([data-pane="off"]) .nav-toggle .side-fill { opacity: 0.85; }
 
     body { padding-left: var(--side-w); padding-top: var(--header-h); }
     .pane { top: var(--header-h); width: var(--side-w); padding-top: 0; transform: none; visibility: visible; transition: none; box-shadow: none; overflow: hidden; z-index: 120; }
@@ -1185,7 +1188,7 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
 /* The global reduced-motion rule below zeroes every transition (many phones turn it on via battery saver or
    "remove animations"), which made the sidebar snap. The sidebar resize is the one motion we keep, so it
    still opens and closes smoothly; everything else stays reduced. */
-@media (min-width: 821px) and (prefers-reduced-motion: reduce) { :root { transition-duration: 0.28s !important; } }
+@media (min-width: 821px) and (prefers-reduced-motion: reduce) { :root, .nav-toggle .side-fill { transition-duration: 0.28s !important; } }
 
 /* ============================== Selecting files ============================== */
 .sel-box { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
