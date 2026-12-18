@@ -50,9 +50,10 @@
     <script>
         (function () {
             document.documentElement.setAttribute('data-js', '');
-            try {
-                if (localStorage.getItem('cdn_pane_v1') === 'off') document.documentElement.setAttribute('data-pane', 'off');
-            } catch (e) {}
+            var open = false;
+            try { open = localStorage.getItem('cdn_pane_v1') === 'on'; } catch (e) {}
+            /* desktop sidebar starts collapsed (icon rail) unless the visitor opened it */
+            if (!open) document.documentElement.setAttribute('data-pane', 'off');
         })();
     </script>
 

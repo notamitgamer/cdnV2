@@ -219,7 +219,7 @@
   function toggle() {
     if (DESKTOP.matches) {
       const off = root.getAttribute('data-pane') === 'off';
-      if (off) { root.removeAttribute('data-pane'); ls.del(K_PANE); } else { root.setAttribute('data-pane', 'off'); ls.set(K_PANE, 'off'); }
+      if (off) { root.removeAttribute('data-pane'); ls.set(K_PANE, 'on'); } else { root.setAttribute('data-pane', 'off'); ls.set(K_PANE, 'off'); }
       $$('.nav-toggle').forEach((b) => b.setAttribute('aria-expanded', String(off)));
     } else {
       setOpen(!root.hasAttribute('data-pane-open'));
