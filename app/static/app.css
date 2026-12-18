@@ -1182,7 +1182,10 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
         background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--border) 16.5px, var(--border) 17px, var(--surface) 17.5px);
     }
 }
-@media (prefers-reduced-motion: reduce) { :root { transition: none; } }
+/* The global reduced-motion rule below zeroes every transition (many phones turn it on via battery saver or
+   "remove animations"), which made the sidebar snap. The sidebar resize is the one motion we keep, so it
+   still opens and closes smoothly; everything else stays reduced. */
+@media (min-width: 821px) and (prefers-reduced-motion: reduce) { :root { transition-duration: 0.28s !important; } }
 
 /* ============================== Selecting files ============================== */
 .sel-box { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
