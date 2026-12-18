@@ -1076,6 +1076,7 @@ html[data-js] .file-view.is-pending .file-view__content { display: none; }
 /* ============================== Side pane ============================== */
 :root { --pane-w: 342px; }  /* px on purpose: rem inside a registered, animated property resolves differently across browsers */
 @property --side-w { syntax: "<length>"; inherits: true; initial-value: 342px; }
+@property --peek-w { syntax: "<length>"; inherits: true; initial-value: 0px; }
 .pane {
     position: fixed; top: 0; bottom: 0; left: 0; z-index: 150;
     display: flex; flex-direction: column;
@@ -1141,7 +1142,7 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
    sidebar and the page both read it, so they move on exactly the same frames. The sidebar's content keeps a
    fixed width and is simply clipped, so labels never re-wrap or jump while it opens and closes. */
 @media (min-width: 821px) {
-    :root { --rail-w: 54px; --side-w: var(--pane-w); transition: --side-w 0.28s var(--ease); }
+    :root { --rail-w: 54px; --side-w: var(--pane-w); transition: --side-w 0.28s var(--ease), --peek-w 0.22s var(--ease); }
     html[data-pane="off"] { --side-w: var(--rail-w); }
 
     .site-header { display: block; position: fixed; top: 0; left: 0; right: 0; z-index: 160; background: var(--surface); padding-top: 0; }
@@ -1156,8 +1157,8 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
     html:not([data-pane="off"]) .nav-toggle .side-fill { opacity: 0.85; }
 
     body { padding-left: var(--side-w); padding-top: var(--header-h); }
-    .pane { top: var(--header-h); width: var(--side-w); padding-top: 0; transform: none; visibility: visible; transition: none; box-shadow: none; overflow: hidden; z-index: 120; }
-    .pane > * { width: var(--pane-w); flex-shrink: 0; }
+    .pane { top: var(--header-h); width: calc(var(--side-w) + var(--peek-w)); padding-top: 0; transform: none; visibility: visible; transition: none; box-shadow: none; overflow: hidden; z-index: 120; }
+    .pane > :not(.pane__resizer) { width: var(--pane-w); flex-shrink: 0; }
     .pane-backdrop { display: none; }
     .pane__head { display: none; }
     .pane__actions .btn, .pane-foot-link { white-space: nowrap; overflow: hidden; }
@@ -1168,10 +1169,25 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
        icon at a fixed x; collapsing just clips the labels and fades the border. */
     .pane__actions { flex-direction: column; padding: 0.6rem 0.4rem; }
     .pane__actions .btn { flex: 0 0 auto; justify-content: flex-start; padding-left: calc(0.6rem - 1px); padding-right: 0; transition: border-color 0.2s; }
-    html[data-pane="off"] .pane__actions .btn { border-color: transparent; }
-    html[data-pane="off"] .pane__actions .btn > span:last-child, html[data-pane="off"] .pane-foot-link > span:last-child { opacity: 0; }
-    html[data-pane="off"] .pane__body, html[data-pane="off"] .pane__foot-row { opacity: 0; visibility: hidden; }
+    html[data-pane="off"]:not([data-peek]) .pane__actions .btn { border-color: transparent; }
+    html[data-pane="off"]:not([data-peek]) .pane__actions .btn > span:last-child, html[data-pane="off"]:not([data-peek]) .pane-foot-link > span:last-child { opacity: 0; }
+    html[data-pane="off"]:not([data-peek]) .pane__body, html[data-pane="off"]:not([data-peek]) .pane__foot-row { opacity: 0; visibility: hidden; }
     .sel-bar { left: var(--side-w); }
+
+    /* resize handle: drag the sidebar's right edge (width is remembered) */
+    .pane__resizer { position: absolute; top: 0; bottom: 0; right: 0; width: 6px; cursor: col-resize; z-index: 3; touch-action: none; }
+    .pane__resizer:hover, .pane__resizer:focus-visible, html.pane-resizing .pane__resizer { background: color-mix(in srgb, var(--text) 18%, transparent); outline: 0; }
+    html[data-pane="off"] .pane__resizer { display: none; }
+    html.pane-resizing { transition: none; cursor: col-resize; user-select: none; }
+    html.pane-resizing .pane * { transition: none; }
+
+    /* peek: while the mouse rests on the collapsed rail it slides open over the page without moving it */
+    body::before { transition: opacity 0.15s; }
+    html[data-peek] body::before { opacity: 0; }
+    html[data-peek] .pane { box-shadow: 10px 0 28px rgb(0 0 0 / 0.4); border-top-right-radius: 16px; }
+    html[data-peek] .pane::after { display: none; }
+    html[data-peek] .pane { border-right: 1px solid var(--border); }
+    @media (hover: hover) and (pointer: fine) { html[data-pane="off"][data-peek] { --peek-w: calc(var(--pane-w) - var(--rail-w)); } }
 
     /* Firefox-style joint: the straight borders stop short and the page's top-left corner is rounded, so the
        header and sidebar read as one L-shaped frame around the content. */
@@ -1419,3 +1435,7 @@ body[data-page="listing"] #file-list .item-name a:not(.x) { min-width: 0; max-wi
 .commit-status.is-latest { color: var(--success, #4ade80); }
 .commit-status.is-outdated { color: var(--warning, #fbbf24); }
 .commit-status svg { width: 1em; height: 1em; margin-right: 0.25em; vertical-align: -0.125em; }
+
+/* small label next to a collapsed-rail icon (mouse hover or keyboard focus) */
+.rail-tip { position: fixed; z-index: 300; padding: 0.25rem 0.55rem; font-size: var(--fs-sm); line-height: 1.3; white-space: nowrap; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.35); pointer-events: none; opacity: 0; transition: opacity 0.12s; }
+.rail-tip.is-on { opacity: 1; }

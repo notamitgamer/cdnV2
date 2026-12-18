@@ -50,6 +50,7 @@
     <script>
         (function () {
             document.documentElement.setAttribute('data-js', '');
+            try { var w = parseInt(localStorage.getItem('cdn_pane_w_v1'), 10); if (w >= 240 && w <= 520) document.documentElement.style.setProperty('--pane-w', w + 'px'); } catch (e) {}
             var open = false;
             try { open = localStorage.getItem('cdn_pane_v1') === 'on'; } catch (e) {}
             /* desktop sidebar starts collapsed (icon rail) unless the visitor opened it */

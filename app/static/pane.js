@@ -218,6 +218,7 @@
   }
   function toggle() {
     if (DESKTOP.matches) {
+      root.removeAttribute('data-peek');
       const off = root.getAttribute('data-pane') === 'off';
       if (off) { root.removeAttribute('data-pane'); ls.set(K_PANE, 'on'); } else { root.setAttribute('data-pane', 'off'); ls.set(K_PANE, 'off'); }
       $$('.nav-toggle').forEach((b) => b.setAttribute('aria-expanded', String(off)));
@@ -247,15 +248,135 @@
     if (e.key === 'Escape' && root.hasAttribute('data-pane-open')) { setOpen(false); const b = $('.nav-toggle'); if (b) b.focus(); }
   });
 
-  // swipe the drawer shut
-  let sx = null;
-  document.addEventListener('touchstart', (e) => { sx = e.target instanceof Element && e.target.closest('#pane') && e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
-  document.addEventListener('touchend', (e) => {
-    if (sx == null) return;
-    const dx = e.changedTouches[0].clientX - sx;
-    sx = null;
-    if (dx < -60) setOpen(false);
+  // phones: the drawer follows your finger while you swipe it shut, and the backdrop fades with it
+  const paneEl = $('#pane'), backdrop = $('.pane-backdrop');
+  let sx = null, sy = 0, st = 0, dx = 0, dragging = false;
+  const reset = () => {
+    if (paneEl) { paneEl.style.transform = ''; paneEl.style.transition = ''; }
+    if (backdrop) { backdrop.style.opacity = ''; backdrop.style.transition = ''; }
+  };
+  document.addEventListener('touchstart', (e) => {
+    const inPane = e.target instanceof Element && e.target.closest('#pane');
+    if (!inPane || DESKTOP.matches || e.touches.length !== 1 || !root.hasAttribute('data-pane-open')) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); dx = 0; dragging = false;
   }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (sx == null || !paneEl) return;
+    const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+    if (!dragging) {
+      if (Math.abs(x) < 8 && Math.abs(y) < 8) return;
+      if (Math.abs(y) > Math.abs(x) || x > 0) { sx = null; return; } // vertical scroll or wrong way: leave it alone
+      dragging = true;
+      paneEl.style.transition = 'none';
+      if (backdrop) backdrop.style.transition = 'none';
+    }
+    dx = Math.min(0, x);
+    const w = paneEl.offsetWidth || 300;
+    paneEl.style.transform = 'translateX(' + dx + 'px)';
+    if (backdrop) backdrop.style.opacity = String(Math.max(0, 1 + dx / w));
+  }, { passive: true });
+  const endSwipe = () => {
+    if (sx == null) return;
+    const w = (paneEl && paneEl.offsetWidth) || 300, fast = dragging && Math.abs(dx) / Math.max(1, Date.now() - st) > 0.5;
+    const shut = dragging && (Math.abs(dx) > w * 0.3 || fast);
+    sx = null; dragging = false;
+    reset();            // CSS takes over with its own transition, from the finger's position
+    if (shut) setOpen(false);
+  };
+  document.addEventListener('touchend', endSwipe, { passive: true });
+  document.addEventListener('touchcancel', endSwipe, { passive: true });
+
+  // --- desktop: small labels, peek-open on hover (mouse only) and a draggable edge ----------------
+  const FINE = window.matchMedia ? window.matchMedia('(hover: hover) and (pointer: fine)') : { matches: false };
+  const collapsed = () => DESKTOP.matches && root.getAttribute('data-pane') === 'off';
+
+  const tip = document.createElement('div');
+  tip.className = 'rail-tip'; tip.setAttribute('role', 'tooltip');
+  document.body.appendChild(tip);
+  let tipTimer = 0;
+  function hideTip() { clearTimeout(tipTimer); tip.classList.remove('is-on'); }
+  function showTip(el, delay) {
+    hideTip();
+    const text = el.getAttribute('data-tip');
+    if (!text || !DESKTOP.matches) return;
+    if (el.closest('#pane') && (!collapsed() || root.hasAttribute('data-peek'))) return; // labels are already visible
+    tipTimer = setTimeout(() => {
+      tip.textContent = text;
+      const r = el.getBoundingClientRect();
+      const below = !el.closest('#pane');
+      tip.style.left = (below ? Math.max(8, r.left) : r.right + 10) + 'px';
+      tip.style.top = (below ? r.bottom + 8 : r.top + r.height / 2 - 14) + 'px';
+      tip.classList.add('is-on');
+    }, delay);
+  }
+  const tipTarget = (t) => (t instanceof Element ? t.closest('#pane [data-tip], .nav-toggle') : null);
+  const tipText = (el) => {
+    if (el.classList.contains('nav-toggle')) el.setAttribute('data-tip', root.getAttribute('data-pane') === 'off' ? 'Open sidebar' : 'Close sidebar');
+  };
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const el = tipTarget(e.target); if (!el) return;
+    tipText(el); showTip(el, 120);
+  });
+  document.addEventListener('pointerout', (e) => { if (tipTarget(e.target)) hideTip(); });
+  document.addEventListener('focusin', (e) => {
+    const el = tipTarget(e.target);
+    if (el && e.target.matches && e.target.matches(':focus-visible')) { tipText(el); showTip(el, 0); }
+  });
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('click', hideTip, true);
+
+  // peek: rest the mouse on the collapsed rail and it opens over the page; leave and it closes
+  let peekIn = 0, peekOut = 0;
+  const peekOn = () => { if (collapsed() && !root.classList.contains('pane-resizing')) { hideTip(); root.setAttribute('data-peek', ''); } };
+  const peekOff = () => { root.removeAttribute('data-peek'); };
+  if (paneEl) {
+    paneEl.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse' || !FINE.matches) return;
+      clearTimeout(peekOut); clearTimeout(peekIn); peekIn = setTimeout(peekOn, 450);
+    });
+    paneEl.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(peekIn); clearTimeout(peekOut); peekOut = setTimeout(peekOff, 220);
+    });
+    paneEl.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches(':focus-visible')) peekOn(); });
+    paneEl.addEventListener('focusout', (e) => { if (!paneEl.contains(e.relatedTarget)) peekOff(); });
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') peekOff(); });
+
+  // drag the sidebar's right edge to resize (kept in localStorage; double-click resets)
+  const K_W = 'cdn_pane_w_v1', W_MIN = 240, W_MAX = 520, W_DEFAULT = 342;
+  const setW = (w, save) => {
+    w = Math.max(W_MIN, Math.min(W_MAX, Math.round(w)));
+    root.style.setProperty('--pane-w', w + 'px');
+    if (save) ls.set(K_W, String(w));
+    return w;
+  };
+  const grip = $('.pane__resizer');
+  if (grip) {
+    grip.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !DESKTOP.matches) return;
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      root.classList.add('pane-resizing'); hideTip();
+    });
+    grip.addEventListener('pointermove', (e) => { if (root.classList.contains('pane-resizing')) setW(e.clientX, false); });
+    const done = (e) => {
+      if (!root.classList.contains('pane-resizing')) return;
+      root.classList.remove('pane-resizing');
+      try { grip.releasePointerCapture(e.pointerId); } catch (err) { /* already released */ }
+      setW(parseInt(getComputedStyle(root).getPropertyValue('--pane-w'), 10) || W_DEFAULT, true);
+    };
+    grip.addEventListener('pointerup', done);
+    grip.addEventListener('pointercancel', done);
+    grip.addEventListener('dblclick', () => { setW(W_DEFAULT, false); ls.del(K_W); });
+    grip.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const cur = parseInt(getComputedStyle(root).getPropertyValue('--pane-w'), 10) || W_DEFAULT;
+      setW(cur + (e.key === 'ArrowRight' ? 16 : -16), true);
+    });
+  }
 
   const onChange = () => { setOpen(false); };
   if (DESKTOP.addEventListener) DESKTOP.addEventListener('change', onChange);
