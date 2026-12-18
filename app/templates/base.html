@@ -124,6 +124,10 @@
     </dialog>
 
     <template id="file-skel-tpl">{{ file_skeleton() }}</template>
+    <a class="watermark" href="https://github.com/notamitgamer/cdnV2" target="_blank" rel="noopener" data-turbo="false" aria-label="Powered by amit/cdn">
+        <img src="/static/icons/logo.svg?v={{ icon_v }}" alt="" width="14" height="14">
+        <span>Powered by <strong>amit/cdn</strong></span>
+    </a>
     <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
     {% block scripts %}{% endblock %}
 </body>

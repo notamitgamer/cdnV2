@@ -957,7 +957,23 @@ html[data-js] .file-view.is-pending .file-view__content { display: none; }
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
+/* Corner watermark, fixed bottom-right on every page. Sits under toasts, dialogs and the selection bar. */
+.watermark {
+    position: fixed; z-index: 80;
+    right: calc(0.9rem + env(safe-area-inset-right, 0px)); bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    padding: 0.3rem 0.65rem; border-radius: 999px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--muted); font-size: 0.72rem; line-height: 1; text-decoration: none;
+    opacity: 0.8; transition: opacity 0.15s, border-color 0.15s;
+}
+.watermark:hover, .watermark:focus-visible { opacity: 1; border-color: var(--border-strong); color: var(--text); }
+.watermark strong { font-weight: 600; color: var(--text); }
+.watermark img { display: block; }
+@media (max-width: 40rem) { .watermark span { display: none; } .watermark { padding: 0.4rem; } }
+
 @media print {
+    .watermark { display: none !important; }
     .site-header, .pane, .pane-backdrop, .breadcrumb-container, .site-footer, .toasts, .listing-toolbar__actions, .skip-link { display: none !important; }
     body { background: var(--paper); color: var(--ink); }
     .page { padding: 0; max-width: none; animation: none; }
