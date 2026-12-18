@@ -299,10 +299,10 @@ body.turbo-loading .page { opacity: 0.55; pointer-events: none; transition: opac
 .more.is-open .more__toggle { background: var(--surface-2); color: var(--text); }
 
 .nav-toggle { display: none; }
-.site-header__tools .quick-action { display: none; }
+.site-header__tools .quick-action, .site-header__logo { display: none; }
 .quick-action.is-active { color: var(--accent); background: var(--accent-soft); }
 .quick-action--primary { color: var(--accent); }
-.nav-toggle .i-close { display: none; }
+.nav-toggle .i-close, .nav-toggle .i-side { display: none; }
 .nav-toggle[aria-expanded="true"] .i-open { display: none; }
 .nav-toggle[aria-expanded="true"] .i-close { display: inline-flex; }
 
@@ -1075,6 +1075,7 @@ html[data-js] .file-view.is-pending .file-view__content { display: none; }
 
 /* ============================== Side pane ============================== */
 :root { --pane-w: 19rem; }
+@property --side-w { syntax: "<length>"; inherits: true; initial-value: 304px; }
 .pane {
     position: fixed; top: 0; bottom: 0; left: 0; z-index: 150;
     display: flex; flex-direction: column;
@@ -1135,31 +1136,41 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
 @media (hover: none) { .pane-row { min-height: 2.6rem; } .pane-link { min-height: 2.6rem; } .pane-twisty { width: 2rem; height: 2.4rem; flex-basis: 2rem; } }
 .pane-more { display: block; padding: 0.3rem 0; font-size: var(--fs-sm); color: var(--muted); }
 
-/* desktop: the pane is part of the page; the top bar only comes back when the pane is hidden */
+/* desktop: one frame. A top bar spans the full width and the sidebar hangs under it (like Firefox's sidebar).
+   --side-w is the single source of truth for the sidebar width, and it is the only thing that animates: the
+   sidebar and the page both read it, so they move on exactly the same frames. The sidebar's content keeps a
+   fixed width and is simply clipped, so labels never re-wrap or jump while it opens and closes. */
 @media (min-width: 821px) {
-    .pane { width: var(--pane-w); transform: none; visibility: visible; transition: none; box-shadow: none; }
+    :root { --rail-w: 3rem; --side-w: var(--pane-w); transition: --side-w 0.28s var(--ease); }
+    html[data-pane="off"] { --side-w: var(--rail-w); }
+
+    .site-header { display: block; position: fixed; top: 0; left: 0; right: 0; z-index: 160; background: var(--surface); padding-top: 0; }
+    .site-header__inner { max-width: none; margin: 0; height: var(--header-h); padding: 0 0.75rem 0 0.375rem; flex-wrap: nowrap; gap: 0.35rem; }
+    .site-header__inner > .nav-toggle { display: inline-flex; }
+    .site-header__logo { display: inline-flex; min-height: 0; }
+    .site-header__tools .quick-action { display: inline-flex; }
+    .nav-toggle .i-open, .nav-toggle[aria-expanded] .i-close { display: none; }
+    .nav-toggle .i-side { display: inline-flex; }
+
+    body { padding-left: var(--side-w); padding-top: var(--header-h); }
+    .pane { top: var(--header-h); width: var(--side-w); padding-top: 0; transform: none; visibility: visible; transition: none; box-shadow: none; overflow: hidden; z-index: 120; }
+    .pane > * { width: var(--pane-w); flex-shrink: 0; }
     .pane-backdrop { display: none; }
-    .pane__close { display: inline-flex; }
-    /* hiding the pane folds it into an icon-only rail; the top bar is never used on desktop */
-    :root { --rail-w: 3rem; }
-    body { padding-left: var(--pane-w); transition: padding-left 0.2s var(--ease); }
-    .site-header { display: none; }
-    .pane { overflow: hidden; transition: width 0.2s var(--ease); }
+    .pane__head { display: none; }
+    .pane__actions { padding-top: 0.6rem; }
     .pane__actions .btn, .pane-foot-link { white-space: nowrap; overflow: hidden; }
     .pane__actions .btn > svg, .pane-foot-link > svg { flex: 0 0 auto; }
-    .pane__actions .btn > span:last-child, .pane-foot-link > span:last-child, .pane__body, .pane__head .wordmark, .pane__foot-row { transition: opacity 0.2s, visibility 0.2s; }
+    .pane__actions .btn > span:last-child, .pane-foot-link > span:last-child, .pane__body, .pane__foot-row { transition: opacity 0.2s, visibility 0.2s; }
 
-    html[data-pane="off"] body { padding-left: var(--rail-w); }
-    html[data-pane="off"] .pane { width: var(--rail-w); }
-    html[data-pane="off"] .pane__head { padding: 0 0 0 0.375rem; justify-content: flex-start; }
-    html[data-pane="off"] .pane__head .wordmark { display: none; }
-    html[data-pane="off"] .pane__actions { flex-direction: column; padding: 0 0.4rem 0.6rem; }
+    /* collapsed: the same pane, just narrower; the icon column stays where it is */
+    html[data-pane="off"] .pane__actions { flex-direction: column; padding: 0.6rem 0.4rem; }
     html[data-pane="off"] .pane__actions .btn { flex: 0 0 auto; justify-content: flex-start; padding-left: calc(0.6rem - 1px); padding-right: 0; border-color: transparent; }
     html[data-pane="off"] .pane__actions .btn > span:last-child, html[data-pane="off"] .pane-foot-link > span:last-child { opacity: 0; }
     html[data-pane="off"] .pane__body, html[data-pane="off"] .pane__foot-row { opacity: 0; visibility: hidden; }
     html[data-pane="off"] .pane__foot-row { height: 0; overflow: hidden; }
-    html[data-pane="off"] .sel-bar { left: var(--rail-w); }
+    .sel-bar { left: var(--side-w); }
 }
+@media (prefers-reduced-motion: reduce) { :root { transition: none; } }
 
 /* ============================== Selecting files ============================== */
 .sel-box { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
@@ -1180,7 +1191,6 @@ html[data-view="grid"] body[data-page="listing"] #file-list .list-item.is-select
 html[data-selecting] .fab { display: none !important; }
 html[data-selecting] .toasts { bottom: calc(5rem + env(safe-area-inset-bottom)); }
 html[data-selecting] body[data-page="listing"] .site-footer { padding-bottom: 5rem; }
-@media (min-width: 821px) { html:not([data-pane="off"]) .sel-bar { left: var(--pane-w); } }
 /* the upload button tucks away while scrolling down so it never covers rows */
 .fab { transition: transform 0.15s, background 0.12s; }
 html[data-fab-hidden] .fab { transform: translateY(calc(100% + 2rem)); pointer-events: none; }
