@@ -1169,6 +1169,18 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
     html[data-pane="off"] .pane__actions .btn > span:last-child, html[data-pane="off"] .pane-foot-link > span:last-child { opacity: 0; }
     html[data-pane="off"] .pane__body, html[data-pane="off"] .pane__foot-row { opacity: 0; visibility: hidden; }
     .sel-bar { left: var(--side-w); }
+
+    /* Firefox-style joint: the straight borders stop short and the page's top-left corner is rounded, so the
+       header and sidebar read as one L-shaped frame around the content. */
+    .site-header { border-bottom: 0; }
+    .site-header::after { content: ""; position: absolute; bottom: 0; right: 0; left: calc(var(--side-w) + 16px); height: 1px; background: var(--border); pointer-events: none; }
+    .pane { border-right: 0; }
+    .pane::after { content: ""; position: absolute; right: 0; top: 16px; bottom: 0; width: 1px; background: var(--border); pointer-events: none; }
+    body::before {
+        content: ""; position: fixed; z-index: 170; pointer-events: none;
+        top: calc(var(--header-h) - 1px); left: calc(var(--side-w) - 1px); width: 17px; height: 17px;
+        background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--border) 16.5px, var(--border) 17px, var(--surface) 17.5px);
+    }
 }
 @media (prefers-reduced-motion: reduce) { :root { transition: none; } }
 
