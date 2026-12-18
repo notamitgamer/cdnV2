@@ -299,12 +299,34 @@ def _resolve_content_type(filename: str, upstream_content_type: str | None) -> s
         return mime
     return upstream_content_type
 
+# Corner badge added to HTML pages served from the raw domain. Only .html/.htm files get it: injecting
+# markup into images, scripts, stylesheets or JSON would corrupt them (the site itself loads assets from here).
+_RAW_WATERMARK = (
+    '<a id="cdn-wm" href="{href}" target="_blank" rel="noopener" style="position:fixed;right:12px;bottom:12px;'
+    'z-index:2147483647;display:inline-block;padding:6px 10px;border-radius:999px;background:rgba(18,18,19,.88);'
+    'border:1px solid #333336;color:#a9a9b0;font:12px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+    'text-decoration:none;opacity:.85">Powered by <b style="color:#eee;font-weight:600">amit/cdn</b></a>'
+)
+_RAW_WATERMARK_EXTS = (".html", ".htm")
+_RAW_WATERMARK_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _inject_watermark(html: bytes, href: str) -> bytes:
+    snippet = _RAW_WATERMARK.format(href=href).encode()
+    idx = html.lower().rfind(b"</body>")
+    if idx == -1:
+        return html + snippet
+    return html[:idx] + snippet + html[idx:]
+
+
 async def stream_raw(path: str, request: Request):
     hf_url = bucket_url(path)
     client = _proxy_client
     req_headers = dict(auth_headers())
     range_header = request.headers.get("range")
-    if range_header:
+    filename = path.split("/")[-1].lower()
+    watermark = filename.endswith(_RAW_WATERMARK_EXTS)
+    if range_header and not watermark:
         req_headers["Range"] = range_header
     req = client.build_request("GET", hf_url, headers=req_headers)
     r = await client.send(req, stream=True)
@@ -325,10 +347,18 @@ async def stream_raw(path: str, request: Request):
         if h in r.headers:
             headers[h] = r.headers[h]
 
-    filename = path.split("/")[-1].lower()
     resolved_type = _resolve_content_type(filename, headers.get("Content-Type"))
     if resolved_type:
         headers["Content-Type"] = resolved_type
+
+    if watermark and r.status_code == 200 and int(r.headers.get("Content-Length") or 0) <= _RAW_WATERMARK_MAX_BYTES:
+        try:
+            body = _inject_watermark(await r.aread(), CDN_BASE_URL)
+        finally:
+            await r.aclose()
+        for h in ("Content-Encoding", "Content-Length", "Etag", "Content-Range"):
+            headers.pop(h, None)
+        return Response(body, status_code=200, headers=headers)
 
     return StreamingResponse(
         _proxy_stream(r),
