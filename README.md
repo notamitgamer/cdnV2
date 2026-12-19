@@ -93,11 +93,9 @@ template.
 | `GH_ALWAYS_ALLOW` | `notamitgamer` | Comma-separated GitHub owners that may sync without approval. |
 | `ADMIN_TOKEN` | unset | Enables `/admin`, and with it the upload rules: only you (signed in) and upload-token holders can upload. Leave unset to disable the dashboard and keep uploads open to everyone. |
 | `HTML_TRUSTED_PREFIXES` | `notamitgamer/` | Comma-separated path prefixes whose HTML runs normally with `?viewhtml=true`. Every other `.html` is plain text, or a static page with scripts blocked. |
-| `ADMIN_USERNAME` | unset | If set, `/admin` sign-in also needs this username. |
 | `ADMIN_DATA_KEY` | `ADMIN_TOKEN` | Key used to encrypt saved admin state in the bucket. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | unset | A GitHub App's OAuth client. When both are set, `/admin` shows **Sign in with GitHub**. Add `https://<your-host>/api/admin/github/callback` to the app's callback URLs. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | unset | A GitHub App's OAuth client. `/admin` signs in with GitHub only (there is no username/password form); without them nobody can sign in. Add `https://<your-host>/api/admin/github/callback` to the app's callback URLs. |
 | `ADMIN_GITHUB_ID` | `199483577` | The only numeric GitHub user id that may sign in with GitHub (an id, not a username, because usernames can be reclaimed). |
-| `ADMIN_PASSWORD_LOGIN` | off once GitHub is set | `1` keeps the username/token form as an emergency way in. It is always on while GitHub sign-in is not configured. |
 | `VPN_BLOCK` | `1` | Refuse uploads from VPN/proxy IPs. |
 | `VPN_FAIL_OPEN` | `1` | Allow the upload if the VPN lookup itself fails. |
 | `PROXYCHECK_KEY` | unset | Optional [proxycheck.io](https://proxycheck.io) key for VPN lookups. |

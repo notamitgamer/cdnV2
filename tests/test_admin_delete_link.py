@@ -67,7 +67,7 @@ for bad in ("", "   ", "uploads", "https://cdn.amit.is-a.dev/", "https://cdn.ami
 
 # --- endpoints ----------------------------------------------------------------------------------
 c = TestClient(m.app)
-H = {"Authorization": "Bearer test-token"}
+H = {"Origin": "http://testserver", "Cookie": f"{admin.SESSION_COOKIE}={admin.make_session()}"}  # the owner session GitHub sign-in sets
 check(c.post("/api/admin/delete-link/preview", json={"link": "uploads/a.png"}).status_code == 401, "preview needs the admin token")
 check(c.post("/api/admin/delete-link", json={"link": "uploads/a.png", "confirm_path": "uploads/a.png"}).status_code == 401, "delete needs the admin token")
 

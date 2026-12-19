@@ -42,8 +42,10 @@ c2=TestClient(m.app,follow_redirects=False,base_url='https://cdn.amit.is-a.dev')
 UID['id']=1
 r=c2.get(f'/api/admin/github/callback?code=good&state={st2}')
 ok('not%20allowed' in r.headers['location'] and 'cdn_session' not in r.headers.get('set-cookie',''),'other GitHub account refused')
-ok(c2.post('/api/admin/login',json={'token':'test-token'}).status_code==401,'password login off once GitHub is set')
-ok('"password": false' in c2.get('/admin').text,'page hides password form')
+ok(c2.post('/api/admin/login',json={'token':'test-token'}).status_code in (404,405),'password login endpoint is gone')
+page=c2.get('/admin').text
+ok('id="pwbox"' not in page and 'id="usr"' not in page and 'id="tok"' not in page,'page has no username/password fields')
+ok('id="ghbtn"' in page,'page shows Sign in with GitHub')
 
 if FAILS:
     sys.exit(1)
