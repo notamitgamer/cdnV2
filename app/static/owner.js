@@ -131,3 +131,38 @@
   document.addEventListener('turbo:load', init);
   document.addEventListener('turbo:render', init);
 })();
+
+/* Login button (header and sidebar). Shows a spinner while we ask the server who is signed in, then a login icon
+ * (goes to /signin) or a shield (owner: goes straight to /admin). Without JS it stays a plain link to /signin. */
+(function () {
+  'use strict';
+  var state = null; // null = not asked yet, then 'owner' | 'out'
+  var asking = false;
+
+  function paint() {
+    var els = document.querySelectorAll('.js-login');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var s = state === null ? (asking ? 'wait' : 'out') : state;
+      el.setAttribute('data-state', s);
+      el.setAttribute('href', state === 'owner' ? '/admin' : '/signin');
+      var label = state === 'owner' ? 'Open dashboard' : 'Sign in';
+      el.setAttribute('aria-label', label); el.setAttribute('title', label);
+    }
+  }
+
+  function ask() {
+    if (state !== null) return paint();
+    if (asking) return paint();
+    asking = true; paint();
+    fetch('/api/admin/me', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (j) { state = j.owner === true ? 'owner' : 'out'; })
+      .catch(function () { state = 'out'; })
+      .then(function () { asking = false; paint(); });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ask); else ask();
+  document.addEventListener('turbo:load', ask);
+  document.addEventListener('turbo:render', ask);
+})();

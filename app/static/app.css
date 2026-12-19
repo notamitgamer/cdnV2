@@ -1394,3 +1394,9 @@ body[data-page="listing"] #file-list .item-name a:not(.x) { min-width: 0; max-wi
 .commit-status.is-latest { color: var(--success, #4ade80); }
 .commit-status.is-outdated { color: var(--warning, #fbbf24); }
 .commit-status svg { width: 1em; height: 1em; margin-right: 0.25em; vertical-align: -0.125em; }
+
+/* Login button state (see owner.js) */
+.js-login > span { display: none; }
+.js-login[data-state="out"] .l-in, .js-login[data-state="wait"] .l-wait, .js-login[data-state="owner"] .l-own { display: inline-flex; }
+.js-login .l-wait svg { animation: spin 0.8s linear infinite; }
+.js-login[data-state="owner"] { color: var(--accent); }

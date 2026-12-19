@@ -86,7 +86,7 @@ _SIGNIN_PAGE = """<!DOCTYPE html>
 <meta name="robots" content="noindex"><meta name="color-scheme" content="dark"><title>Sign in · amit/cdn</title>
 <link rel="icon" href="/static/icons/favicon-32x32.png">
 <style>""" + _STYLE + """
-a.back{position:fixed;top:14px;left:16px;color:#9a9aa2;text-decoration:none;font-size:14px}
+a.back{position:fixed;top:14px;left:16px;display:flex;align-items:center;gap:6px;color:#9a9aa2;text-decoration:none;font-size:14px}
 .card{width:100%;max-width:420px;border:1px solid #2a2a2e;background:#121214;padding:28px}
 .card img{width:44px;height:44px;display:block;margin-bottom:18px}
 h1{margin:0 0 6px;font-size:26px}p{margin:0 0 16px;color:#9a9aa2}
@@ -99,7 +99,7 @@ button.alt{background:transparent;color:#f2f2f3;border:1px solid #3a3a40}
 text-align:center;padding:24px;color:#ff5a67;font-size:22px}
 #ban small{display:block;color:#9a9aa2;font-size:15px;margin-top:10px}
 </style></head><body>
-<a class="back" href="/">&larr; Home</a>
+<a class="back" href="/"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Home</a>
 <main class="card">
 <img src="/static/icons/logo.svg" alt="">
 <h1>Sign in</h1>
