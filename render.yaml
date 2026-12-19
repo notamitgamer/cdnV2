@@ -27,3 +27,10 @@ services:
 
       - key: ADMIN_DATA_KEY
         sync: false
+
+      # Sign in with GitHub on /admin (a GitHub App's OAuth client). Only ADMIN_GITHUB_ID can sign in.
+      - key: GITHUB_CLIENT_ID
+        sync: false
+
+      - key: GITHUB_CLIENT_SECRET
+        sync: false

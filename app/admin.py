@@ -23,12 +23,12 @@ import time
 import uuid
 from collections import deque
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlencode, urlparse
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from . import storage
@@ -39,6 +39,15 @@ router = APIRouter()
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
 # Optional second field on the sign-in form. Unset = token only.
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
+# Sign in with GitHub (a GitHub App's OAuth client). Only this numeric GitHub user id may sign in.
+# The id never changes, unlike a username, which someone else could claim after a rename.
+GITHUB_CLIENT_ID = os.getenv("GITHUB_CLIENT_ID", "").strip()
+GITHUB_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET", "").strip()
+ADMIN_GITHUB_ID = os.getenv("ADMIN_GITHUB_ID", "199483577").strip()
+GITHUB_LOGIN_ON = bool(GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET)
+# Password sign-in stays on until GitHub is configured, so nobody gets locked out. Once it is, it is off
+# unless ADMIN_PASSWORD_LOGIN=1 keeps it as an emergency way in.
+PASSWORD_LOGIN_ON = os.getenv("ADMIN_PASSWORD_LOGIN", "").strip().lower() in ("1", "true", "yes", "on") or not GITHUB_LOGIN_ON
 _SECRET = os.getenv("ADMIN_DATA_KEY", "") or ADMIN_TOKEN
 GH_ALWAYS_ALLOW = {o.strip().lower() for o in os.getenv("GH_ALWAYS_ALLOW", "notamitgamer").split(",") if o.strip()}
 STATE_PATH = "_admin/state.enc"
@@ -479,6 +488,8 @@ def _check_credentials(request: Request, token: str, user: str) -> None:
     """Raise 401/429 unless token (and username, when configured) are right. Failures are rate-limited per IP."""
     if not enabled():
         raise HTTPException(status_code=404, detail="Not found")
+    if not PASSWORD_LOGIN_ON:
+        raise HTTPException(status_code=401, detail="Password sign-in is turned off. Sign in with GitHub.")
     from .upload_guard import get_client_ip  # lazy: upload_guard imports this module
     ip = get_client_ip(request)
     now = time.time()
@@ -522,6 +533,68 @@ async def admin_login(request: Request, body: LoginBody):
     resp = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
     resp.set_cookie(SESSION_COOKIE, make_session(), max_age=SESSION_TTL, httponly=True,
                     secure=_is_https(request), samesite="lax", path="/")
+    return resp
+
+
+_GH_STATE_COOKIE = "cdn_gh_state"
+
+
+def _base_url(request: Request) -> str:
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    return f"{'https' if _is_https(request) else 'http'}://{host}"
+
+
+def _login_error(request: Request, msg: str) -> RedirectResponse:
+    resp = RedirectResponse("/admin?e=" + quote(msg), status_code=302)
+    resp.delete_cookie(_GH_STATE_COOKIE, path="/api/admin/github")
+    return resp
+
+
+@router.get("/api/admin/github/login")
+async def admin_github_login(request: Request):
+    if not enabled() or not GITHUB_LOGIN_ON:
+        raise HTTPException(status_code=404, detail="Not found")
+    state = secrets.token_urlsafe(24)
+    url = "https://github.com/login/oauth/authorize?" + urlencode({
+        "client_id": GITHUB_CLIENT_ID,
+        "redirect_uri": _base_url(request) + "/api/admin/github/callback",
+        "state": state,
+    })
+    resp = RedirectResponse(url, status_code=302)
+    resp.set_cookie(_GH_STATE_COOKIE, state, max_age=600, httponly=True, secure=_is_https(request),
+                    samesite="lax", path="/api/admin/github")
+    return resp
+
+
+@router.get("/api/admin/github/callback")
+async def admin_github_callback(request: Request, code: str = "", state: str = ""):
+    if not enabled() or not GITHUB_LOGIN_ON:
+        raise HTTPException(status_code=404, detail="Not found")
+    saved = request.cookies.get(_GH_STATE_COOKIE, "")
+    if not state or not saved or not hmac.compare_digest(state.encode(), saved.encode()):
+        return _login_error(request, "Login expired. Try again.")
+    if not code:
+        return _login_error(request, "GitHub login was cancelled.")
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            tr = await c.post("https://github.com/login/oauth/access_token",
+                              headers={"Accept": "application/json"},
+                              json={"client_id": GITHUB_CLIENT_ID, "client_secret": GITHUB_CLIENT_SECRET, "code": code,
+                                    "redirect_uri": _base_url(request) + "/api/admin/github/callback"})
+            access = (tr.json() or {}).get("access_token")
+            if not access:
+                return _login_error(request, "GitHub login failed.")
+            ur = await c.get("https://api.github.com/user",
+                             headers={"Authorization": f"Bearer {access}", "Accept": "application/vnd.github+json"})
+            uid = str((ur.json() or {}).get("id", "")) if ur.status_code == 200 else ""
+    except Exception:
+        return _login_error(request, "Could not reach GitHub. Try again.")
+    if not uid or not hmac.compare_digest(uid.encode(), ADMIN_GITHUB_ID.encode()):
+        return _login_error(request, "This GitHub account is not allowed.")
+    resp = RedirectResponse("/admin", status_code=302)
+    resp.set_cookie(SESSION_COOKIE, make_session(), max_age=SESSION_TTL, httponly=True,
+                    secure=_is_https(request), samesite="lax", path="/")
+    resp.delete_cookie(_GH_STATE_COOKIE, path="/api/admin/github")
     return resp
 
 
@@ -637,7 +710,8 @@ class PathBody(BaseModel):
 async def admin_page():
     if not enabled():
         raise HTTPException(status_code=404, detail="Not found")
-    return HTMLResponse(_PAGE, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+    page = _PAGE.replace('"__AUTHMETHODS__"', json.dumps({"github": GITHUB_LOGIN_ON, "password": PASSWORD_LOGIN_ON}))
+    return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
 def _search(q: str) -> list:
@@ -973,7 +1047,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .cards td.empty{padding:14px 12px}}
 </style></head><body>
 <header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
-<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button><span id="lerr" class="bad" role="alert"></span></div>
+<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
 <div class="shell"><nav class="side"><button data-tab="files" class="on">Files</button><button data-tab="uploads">Uploads</button><button data-tab="access">Access</button></nav>
@@ -1006,8 +1080,12 @@ function ask(msg,o={}){
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>new Date(t*1000).toLocaleString([],{dateStyle:'short',timeStyle:'short'}),nf=n=>Number(n).toLocaleString();
 const sz=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
+const AUTH=Object.assign({github:false,password:true},"__AUTHMETHODS__");
 let U=sessionStorage.getItem('u')||'',T=sessionStorage.getItem('t')||'',timer=null,Q='',qt=null;
 document.getElementById('tok').value='';
+document.getElementById('pwbox').style.display=AUTH.password?'contents':'none';
+document.getElementById('ghbtn').style.display=AUTH.github?'':'none';
+{const e=new URLSearchParams(location.search).get('e');if(e){document.getElementById('lerr').textContent=e;history.replaceState(null,'','/admin')}}
 const auth=()=>({Authorization:'Bearer '+T,'X-Admin-User':encodeURIComponent(U)});
 async function api(p,body){
   const r=await fetch(p,{method:body?'POST':'GET',headers:{...auth(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
