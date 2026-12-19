@@ -1,37 +1,11 @@
-/* Owner tools. Shown only while you are signed in at /admin (the session cookie lasts 30 days).
- * A small bar on every page: upload into the folder you are looking at (button or drag and drop),
- * make a new folder, and a delete button on each row. Everything goes through the /api/admin/files/*
- * endpoints, which also accept the session cookie. Visitors never see any of this. */
+/* Upload-token sign-in for the /new page. Friends paste the token they were given; it signs them in for up to 30 days.
+ * The owner does not upload, make folders or delete from the public pages any more: all of that lives at /admin only. */
 (function () {
   'use strict';
   var owner = null; // null = not checked yet, then true / false
   var friend = null; // name of the upload-token holder signed in on this browser, if any
 
   function $(sel, root) { return (root || document).querySelector(sel); }
-
-  function currentDir() {
-    var z = document.getElementById('download-zip-btn');
-    if (z) return (z.getAttribute('data-path') || '').replace(/^\/+|\/+$/g, '');
-    return 'uploads';
-  }
-
-  function css() {
-    if (document.getElementById('owner-css')) return;
-    var s = document.createElement('style');
-    s.id = 'owner-css';
-    s.textContent =
-      '#owner-bar{position:fixed;left:12px;bottom:12px;z-index:200;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:calc(100vw - 24px);' +
-      'padding:8px 10px;background:var(--surface-2,#19191b);border:1px solid var(--border,#333);border-radius:10px;font:13px/1.3 system-ui,sans-serif;color:var(--text,#eee)}' +
-      '#owner-bar button,#owner-bar a{font:inherit;color:inherit;background:var(--surface-3,#242427);border:1px solid var(--border,#333);border-radius:6px;padding:5px 9px;cursor:pointer;text-decoration:none}' +
-      '#owner-bar button:hover,#owner-bar a:hover{border-color:var(--border-strong,#57575c)}' +
-      '#owner-bar .o-status{color:var(--muted,#a9a9b0);max-width:60vw;overflow-wrap:anywhere}' +
-      '.owner-del{margin-left:8px;background:none;border:1px solid var(--border,#333);color:var(--muted,#a9a9b0);border-radius:6px;padding:0 7px;cursor:pointer;font:14px/20px system-ui}' +
-      '.owner-del:hover{color:var(--danger,#ff6b6b);border-color:var(--danger,#ff6b6b)}' +
-      'html.owner-drag body{outline:2px dashed var(--accent,#b7a2fb);outline-offset:-6px}';
-    document.head.appendChild(s);
-  }
-
-  function status(msg) { var el = $('#owner-bar .o-status'); if (el) el.textContent = msg || ''; }
 
   function ago(t) {
     var d = Math.max(0, Math.floor(Date.now() / 1000) - t);
@@ -78,121 +52,6 @@
     try { j = await r.json(); } catch (e) { /* not JSON */ }
     if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status));
     return j;
-  }
-
-  async function uploadFiles(files) {
-    files = Array.prototype.slice.call(files || []);
-    if (!files.length) return;
-    var dir = currentDir(), last = '', done = 0, failed = [];
-    for (var i = 0; i < files.length; i++) {
-      status('Uploading ' + (i + 1) + '/' + files.length + ': ' + files[i].name + ' …');
-      var fd = new FormData();
-      fd.append('file', files[i]);
-      fd.append('folder', dir);
-      fd.append('keep_name', 'true');
-      try { var j = await post('/api/admin/files/upload', fd); last = j.raw_url || ''; done++; }
-      catch (e) { failed.push(files[i].name + ' (' + e.message + ')'); }
-    }
-    if (done === 1 && last && navigator.clipboard) { try { await navigator.clipboard.writeText(last); } catch (e) { /* ignore */ } }
-    if (failed.length) { status('Done ' + done + ', failed: ' + failed.join('; ')); return; }
-    status('Uploaded ' + done + (done === 1 && last ? ' - link copied' : ''));
-    setTimeout(function () { location.reload(); }, done === 1 ? 900 : 400);
-  }
-
-  async function newFolder() {
-    var name = prompt('New folder inside "/' + currentDir() + '":');
-    if (!name) return;
-    name = name.trim().replace(/^\/+|\/+$/g, '');
-    if (!name) return;
-    var dir = currentDir();
-    try { await post('/api/admin/files/mkdir', { path: dir ? dir + '/' + name : name }); location.reload(); }
-    catch (e) { status('Could not create folder: ' + e.message); }
-  }
-
-  async function logout() {
-    try { await post('/api/admin/logout', {}); } catch (e) { /* ignore */ }
-    owner = false;
-    unmount();
-  }
-
-  function mountBar() {
-    if (document.getElementById('owner-bar')) return;
-    css();
-    var bar = document.createElement('div');
-    bar.id = 'owner-bar';
-    bar.setAttribute('data-turbo-permanent', '');
-    bar.innerHTML =
-      '<button type="button" data-o="upload">Upload here</button>' +
-      '<button type="button" data-o="mkdir">New folder</button>' +
-      '<a href="/admin" data-turbo="false">Admin</a>' +
-      '<button type="button" data-o="logout">Log out</button>' +
-      '<span class="o-status"></span>' +
-      '<input type="file" multiple hidden>';
-    document.body.appendChild(bar);
-    var input = $('input', bar);
-    bar.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-o]');
-      if (!b) return;
-      var a = b.getAttribute('data-o');
-      if (a === 'upload') input.click();
-      else if (a === 'mkdir') newFolder();
-      else if (a === 'logout') logout();
-    });
-    input.addEventListener('change', function () { uploadFiles(input.files); input.value = ''; });
-  }
-
-  function unmount() {
-    var bar = document.getElementById('owner-bar');
-    if (bar) bar.remove();
-    document.querySelectorAll('.owner-del').forEach(function (b) { b.remove(); });
-  }
-
-  function decorateRows() {
-    if (!owner) return;
-    document.querySelectorAll('.list-item').forEach(function (row) {
-      if (row.hasAttribute('data-owner-del')) return;
-      var a = $('a[data-full-name]', row);
-      var meta = $('.item-meta', row);
-      if (!a || !meta) return;
-      row.setAttribute('data-owner-del', '');
-      var path = decodeURIComponent(a.getAttribute('href') || '').replace(/^\/+|\/+$/g, '');
-      if (!path) return;
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'owner-del';
-      b.title = 'Delete ' + path;
-      b.setAttribute('aria-label', 'Delete ' + path);
-      b.textContent = '\u00d7';
-      b.addEventListener('click', async function (e) {
-        e.preventDefault(); e.stopPropagation();
-        if (!confirm('Delete "' + path + '" from the CDN? This cannot be undone.')) return;
-        try { await post('/api/admin/files/delete', { path: path }); location.reload(); }
-        catch (err) { status('Could not delete: ' + err.message); }
-      });
-      meta.appendChild(b);
-    });
-  }
-
-  var observer = null;
-  function watchRows() {
-    if (observer || !window.MutationObserver) return;
-    var t = null;
-    observer = new MutationObserver(function () { clearTimeout(t); t = setTimeout(decorateRows, 50); });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }
-
-  function onDragOver(e) {
-    if (!owner || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
-    e.preventDefault();
-    document.documentElement.classList.add('owner-drag');
-  }
-  function onDragLeave(e) { if (!e.relatedTarget) document.documentElement.classList.remove('owner-drag'); }
-  function onDrop(e) {
-    document.documentElement.classList.remove('owner-drag');
-    if (!owner || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
-    if (e.target.closest && e.target.closest('#dropzone')) return; // the /upload page handles its own drops
-    e.preventDefault();
-    uploadFiles(e.dataTransfer.files);
   }
 
   // Random id this browser keeps, so signing in again (or after the cookie is cleared) reuses its device slot.
@@ -264,14 +123,7 @@
         owner = me.owner === true;
         friend = me.friend || null;
       } catch (e) { owner = false; }
-      if (owner) {
-        document.addEventListener('dragover', onDragOver);
-        document.addEventListener('dragleave', onDragLeave);
-        document.addEventListener('drop', onDrop);
-        watchRows();
-      }
     }
-    if (owner) { mountBar(); decorateRows(); }
     tokenUI();
   }
 
