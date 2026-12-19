@@ -37,17 +37,12 @@ from .storage import bucket_url, auth_headers, _do_upload_bytes
 router = APIRouter()
 
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
-# Optional second field on the sign-in form. Unset = token only.
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
 # Sign in with GitHub (a GitHub App's OAuth client). Only this numeric GitHub user id may sign in.
 # The id never changes, unlike a username, which someone else could claim after a rename.
 GITHUB_CLIENT_ID = os.getenv("GITHUB_CLIENT_ID", "").strip()
 GITHUB_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET", "").strip()
 ADMIN_GITHUB_ID = os.getenv("ADMIN_GITHUB_ID", "199483577").strip()
 GITHUB_LOGIN_ON = bool(GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET)
-# Password sign-in stays on until GitHub is configured, so nobody gets locked out. Once it is, it is off
-# unless ADMIN_PASSWORD_LOGIN=1 keeps it as an emergency way in.
-PASSWORD_LOGIN_ON = os.getenv("ADMIN_PASSWORD_LOGIN", "").strip().lower() in ("1", "true", "yes", "on") or not GITHUB_LOGIN_ON
 _SECRET = os.getenv("ADMIN_DATA_KEY", "") or ADMIN_TOKEN
 GH_ALWAYS_ALLOW = {o.strip().lower() for o in os.getenv("GH_ALWAYS_ALLOW", "notamitgamer").split(",") if o.strip()}
 STATE_PATH = "_admin/state.enc"
@@ -294,7 +289,7 @@ SESSION_TTL = 30 * 24 * 3600
 
 def _session_key() -> bytes:
     # Includes ADMIN_TOKEN, so rotating the token signs every session out.
-    return hashlib.sha256(f"session|{ADMIN_TOKEN}|{ADMIN_USERNAME}|{_SECRET}".encode()).digest()
+    return hashlib.sha256(f"session|{ADMIN_TOKEN}|{_SECRET}".encode()).digest()
 
 
 def make_session() -> str:
@@ -484,56 +479,12 @@ async def admin_files_delete(request: Request, body: PathBody):
 
 # ------------------------------------------------------------------ dashboard
 
-def _check_credentials(request: Request, token: str, user: str) -> None:
-    """Raise 401/429 unless token (and username, when configured) are right. Failures are rate-limited per IP."""
-    if not enabled():
-        raise HTTPException(status_code=404, detail="Not found")
-    if not PASSWORD_LOGIN_ON:
-        raise HTTPException(status_code=401, detail="Password sign-in is turned off. Sign in with GitHub.")
-    from .upload_guard import get_client_ip  # lazy: upload_guard imports this module
-    ip = get_client_ip(request)
-    now = time.time()
-    fails = _auth_fails.setdefault(ip, deque())
-    while fails and now - fails[0] > 60:
-        fails.popleft()
-    if len(fails) >= 8:
-        raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute.")
-    token_ok = hmac.compare_digest(f"Bearer {token}".encode(), f"Bearer {ADMIN_TOKEN}".encode())
-    user_ok = not ADMIN_USERNAME or hmac.compare_digest(user.encode(), ADMIN_USERNAME.encode())
-    if not (token_ok and user_ok):
-        fails.append(now)
-        # Cleanup old entries to prevent unbounded growth
-        if len(_auth_fails) > _AUTH_FAILS_MAX:
-            cutoff = now - 3600
-            to_delete = [k for k, v in _auth_fails.items() if v and v[-1] < cutoff]
-            for k in to_delete:
-                _auth_fails.pop(k, None)
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-
 def _require_admin(request: Request) -> None:
+    """The dashboard API is for the signed-in owner only (GitHub sign-in sets the session cookie)."""
     if not enabled():
         raise HTTPException(status_code=404, detail="Not found")
-    if is_owner(request):
-        return
-    auth = request.headers.get("authorization", "")
-    token = auth[7:] if auth.startswith("Bearer ") else ""
-    # sent URL-encoded, because HTTP headers cannot carry non-ASCII text
-    _check_credentials(request, token, unquote(request.headers.get("x-admin-user", "")))
-
-
-class LoginBody(BaseModel):
-    token: str
-    user: str = ""
-
-
-@router.post("/api/admin/login")
-async def admin_login(request: Request, body: LoginBody):
-    _check_credentials(request, body.token, body.user)
-    resp = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
-    resp.set_cookie(SESSION_COOKIE, make_session(), max_age=SESSION_TTL, httponly=True,
-                    secure=_is_https(request), samesite="lax", path="/")
-    return resp
+    if not is_owner(request):
+        raise HTTPException(status_code=401, detail="Sign in with GitHub.")
 
 
 _GH_STATE_COOKIE = "cdn_gh_state"
@@ -710,7 +661,9 @@ class PathBody(BaseModel):
 async def admin_page(request: Request):
     if not enabled():
         raise HTTPException(status_code=404, detail="Not found")
-    page = _PAGE.replace('"__AUTHMETHODS__"', json.dumps({"github": GITHUB_LOGIN_ON, "password": PASSWORD_LOGIN_ON}))
+    page = _PAGE
+    if not GITHUB_LOGIN_ON:
+        page = page.replace(_GH_BUTTON, '<p class="bad">GitHub sign-in is not set up on this server (GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET).</p>', 1)
     if is_owner(request):  # already signed in: never paint the login form first
         page = page.replace('<html lang="en">', '<html lang="en" class="in">', 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
@@ -950,9 +903,10 @@ async def admin_delete(request: Request, body: PathBody):
         if r["path"] == path:
             r["status"] = "deleted"
     return await _mutate_and_save()
+_GH_BUTTON = '<button class="primary" id="ghbtn" onclick="location.href=\'/api/admin/github/login\'">Sign in with GitHub</button>'
+
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>CDN admin</title>
-<script>try{if(sessionStorage.getItem('t'))document.documentElement.className='in'}catch(e){}</script>
 <style>
 html.in #login{display:none}
 #boot{display:none;width:28px;height:28px;margin:30vh auto 0;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
@@ -1080,7 +1034,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 </style></head><body>
 <header class="bar"><a class="home" href="/" aria-label="Back to the CDN homepage" title="Back to homepage"><img src="/static/icons/logo.svg" alt="" width="28" height="28"><h1>CDN admin</h1></a><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
 <div id="boot" role="status" aria-label="Loading"></div>
-<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p class="sub">Manage files, uploads and access.</p><div class="onlyowner" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><b>Owner only</b>This page is private. Only the site owner can sign in, and every other account, including other GitHub users, is refused. Have an upload token? Use it on the <a href="/new">Upload page</a>, not here.</div></div><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
+<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p class="sub">Manage files, uploads and access.</p><div class="onlyowner" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><b>Owner only</b>This page is private. Only the site owner can sign in, and every other account, including other GitHub users, is refused. Have an upload token? Use it on the <a href="/new">Upload page</a>, not here.</div></div><button class="primary" id="ghbtn" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <footer id="loginfoot"><div class="art"><script src="https://raw.cdn.amit.is-a.dev/assets/signature.js" data-color="var(--muted)"></script></div><nav aria-label="Footer"><a href="/documentation">Docs</a><a href="/new">Upload</a><a href="/history">History</a><a href="/stats">Stats</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://github.com/notamitgamer/cdnV2">GitHub</a></nav><p>&copy; 2026 <a href="https://github.com/notamitgamer">notamitgamer</a> &middot; <a href="https://github.com/notamitgamer/cdnV2/blob/main/LICENSE">MIT License</a><br>nothing here is a permanent fixture.__COMMIT__</p></footer>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
@@ -1117,22 +1071,13 @@ function ask(msg,o={}){
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>new Date(t*1000).toLocaleString([],{dateStyle:'short',timeStyle:'short'}),nf=n=>Number(n).toLocaleString();
 const sz=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
-const AUTH=Object.assign({github:false,password:true},"__AUTHMETHODS__");
-let U=sessionStorage.getItem('u')||'',T=sessionStorage.getItem('t')||'',timer=null,Q='',qt=null;
-document.getElementById('tok').value='';
-document.getElementById('pwbox').style.display=AUTH.password?'contents':'none';
-document.getElementById('ghbtn').style.display=AUTH.github?'':'none';
+let timer=null,Q='',qt=null;
 {const e=new URLSearchParams(location.search).get('e');if(e){document.getElementById('lerr').textContent=e;history.replaceState(null,'','/admin')}}
-const auth=()=>({Authorization:'Bearer '+T,'X-Admin-User':encodeURIComponent(U)});
 async function api(p,body){
-  const r=await fetch(p,{method:body?'POST':'GET',headers:{...auth(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
-  if(r.status===401||r.status===429){sessionStorage.removeItem('t');throw new Error((await r.json()).detail)}
+  const r=await fetch(p,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  if(r.status===401||r.status===429){throw new Error((await r.json()).detail)}
   const j=await r.json();if(!r.ok)throw new Error(j.detail||r.status);return j;
 }
-async function go(){U=document.getElementById('usr').value.trim();T=document.getElementById('tok').value.trim();sessionStorage.setItem('u',U);sessionStorage.setItem('t',T);
-  // Also sets the 30-day owner session cookie, so the rest of the site recognises you (upload, new folder, delete).
-  try{await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:T,user:U})})}catch(e){}
-  load(true)}
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
 const TABS=['overview','files','uploads','tokens','bans','accounts','server'];
@@ -1199,7 +1144,7 @@ async function send(list){
   for(const f of list){
     $('fmsg').textContent=`Uploading ${++n}/${list.length}: ${f.name}`;
     const d=new FormData();d.append('file',f);d.append('folder',FP);d.append('keep_name',$('keep').checked);
-    try{const r=await fetch('/api/admin/files/upload',{method:'POST',headers:auth(),body:d});if(!r.ok)errs.push((await r.json()).detail)}catch(e){errs.push(e.message)}
+    try{const r=await fetch('/api/admin/files/upload',{method:'POST',body:d});if(!r.ok)errs.push((await r.json()).detail)}catch(e){errs.push(e.message)}
   }
   await files();if(errs.length)ask(errs.join('\\n'),{info:true});
 }
@@ -1239,7 +1184,7 @@ async function load(first){
     document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';document.getElementById('nav').style.display='flex';
     render(s);if(first)files();if(!timer)timer=setInterval(load,20000);
   }catch(e){
-    if(first||!T){document.getElementById('lerr').textContent=e.message}
+    if(first){document.getElementById('lerr').textContent=e.message}
     if(timer){clearInterval(timer);timer=null}
     document.getElementById('boot').style.display='none';
     document.getElementById('login').style.display='flex';document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';
@@ -1278,7 +1223,7 @@ function copyTok(){navigator.clipboard.writeText(NEWTOK.token).then(()=>{documen
 function doneTok(){NEWTOK=null;load()}
 function tdaysChange(){document.getElementById('tcustom').style.display=document.getElementById('tdays').value==='c'?'':'none'}
 const empty=(n,t)=>`<tr><td class="empty dim" colspan="${n}">${t}</td></tr>`;
-function logout(){fetch('/api/admin/logout',{method:'POST'}).catch(()=>{});sessionStorage.removeItem('t');sessionStorage.removeItem('u');T='';U='';if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
+function logout(){fetch('/api/admin/logout',{method:'POST'}).catch(()=>{});if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
 
 function render(s){
   const me=(s.whoami||{}).detected,banned=s.bans,toks=s.tokens||[],nfr=toks.length,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
@@ -1353,8 +1298,7 @@ function render(s){
   document.getElementById('ac').innerHTML=acHtml;document.getElementById('sv').innerHTML=r;
 }
 document.getElementById('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value.trim();load()},250)});
-for(const id of ['usr','tok'])document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')go()});
-if(T)load(true);else fetch('/api/admin/me').then(r=>r.json()).then(j=>{if(j.owner)load(true)}).catch(()=>{});
+fetch('/api/admin/me').then(r=>r.json()).then(j=>{if(j.owner)load(true)}).catch(()=>{});
 </script></body></html>"""
 
 

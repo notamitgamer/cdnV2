@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient  # noqa: E402
 
 import app.main as m  # noqa: E402
-from app import storage  # noqa: E402
+from app import admin, storage  # noqa: E402
 
 BUCKET = {"uploads/a.png": b"a", "docs/x/1.txt": b"one", "docs/x/2.txt": b"two", "_logs/h.log": b"h"}
 
@@ -51,7 +51,7 @@ class Api:
 storage.api = Api()
 storage._ensure_bucket = lambda: None
 c = TestClient(m.app)
-H = {"Authorization": "Bearer test-token"}
+H = {"Origin": "http://testserver", "Cookie": f"{admin.SESSION_COOKIE}={admin.make_session()}"}  # the owner session GitHub sign-in sets
 
 
 def post(url, **kw):

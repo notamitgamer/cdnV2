@@ -59,8 +59,10 @@ check(anon.get("/api/admin/me").json() == {"owner": False, "friend": None}, "ano
 
 # --- owner login ----------------------------------------------------------------------------------
 owner = TestClient(m.app)
-check(owner.post("/api/admin/login", json={"token": "nope"}).status_code == 401, "wrong admin password refused")
-check(owner.post("/api/admin/login", json={"token": "test-token"}).status_code == 200, "owner can sign in")
+check(owner.post("/api/admin/login", json={"token": "test-token"}).status_code in (404, 405), "password sign-in endpoint is gone")
+check(owner.get("/api/admin/state").status_code == 401, "dashboard API refuses anyone not signed in")
+check(owner.get("/api/admin/state", headers={"Authorization": "Bearer test-token"}).status_code == 401, "the admin token no longer works as a login")
+owner.cookies.set(admin.SESSION_COOKIE, admin.make_session())  # what the GitHub sign-in callback sets
 check(owner.get("/api/admin/me").json()["owner"] is True, "session cookie recognised")
 r = put(owner, folder="games/x", name="clip.mp4", headers=HOME)
 check(r.status_code == 200 and r.json()["files"][0]["hf_path"].startswith("games/x/"), "owner: any folder, video allowed")
