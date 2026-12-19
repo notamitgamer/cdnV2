@@ -716,6 +716,17 @@ async def admin_page(request: Request):
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
+_SECTIONS = {"overview", "files", "uploads", "tokens", "bans", "accounts", "server"}
+
+
+@router.get("/admin/{section}", response_class=HTMLResponse)
+async def admin_section(request: Request, section: str):
+    """Each dashboard section has its own address; the page itself reads the path and shows that section."""
+    if section not in _SECTIONS:
+        raise HTTPException(status_code=404, detail="Not found")
+    return await admin_page(request)
+
+
 def _search(q: str) -> list:
     """Case-insensitive search over file name, CDN path, IP, GitHub repo/actor, method and status.
     Every word must match. A pasted CDN link works too (only its path is used)."""
@@ -1055,7 +1066,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 #ask{width:min(420px,92vw);padding:20px}#ask::backdrop,#pv::backdrop{background:var(--scrim)}
 #ask p{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}#ask input{max-width:none;margin-bottom:14px}#ask div{display:flex;justify-content:flex-end;gap:8px}
 #ask .danger{background:var(--danger);border-color:var(--danger);color:var(--on-solid)}
-@media(max-width:720px){.side{border:0;border-bottom:1px solid var(--border);padding:0;min-height:0}.side button{flex:1;text-align:center;border-left:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--accent)}}
+@media(max-width:720px){.side{border:0;border-bottom:1px solid var(--border);padding:0;min-height:0}.side button{flex:1;text-align:center;border-left:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--accent)}.side{overflow-x:auto}.side button{flex:none}}
 @media(max-width:720px){
 .cards{border:0;background:none;overflow:visible}.cards table,.cards tbody,.cards tr,.cards td{display:block}
 .cards tr:first-child{display:none}.cards tr{border:1px solid var(--border);background:var(--surface);margin-bottom:10px}
@@ -1069,9 +1080,9 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 <div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p class="sub">Manage files, uploads and access.</p><div class="onlyowner" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><b>Owner only</b>This page is private. Only the site owner can sign in, and every other account, including other GitHub users, is refused. Have an upload token? Use it on the <a href="/new">Upload page</a>, not here.</div></div><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
-<div class="shell"><nav class="side"><button data-tab="files" class="on">Files</button><button data-tab="uploads">Uploads</button><button data-tab="access">Access</button></nav>
-<div class="main"><div id="top"></div><div class="jump-bar" id="jumpbar"></div>
-<div class="tab on" id="t-files"><div id="fbar"><div id="crumbs"></div><label class="dim"><input id="keep" type="checkbox" checked style="width:auto"> keep names</label>
+<div class="shell"><nav class="side" id="sidenav"><button data-tab="overview">Overview</button><button data-tab="files">Files</button><button data-tab="uploads">Uploads</button><button data-tab="tokens">Tokens</button><button data-tab="bans">Bans</button><button data-tab="accounts">Accounts</button><button data-tab="server">Server</button></nav>
+<div class="main"><div class="tab" id="t-overview"><div id="ov"></div></div>
+<div class="tab" id="t-files"><div id="fbar"><div id="crumbs"></div><label class="dim"><input id="keep" type="checkbox" checked style="width:auto"> keep names</label>
 <span id="selbar" hidden><b id="seln"></b> <button data-f="msel">Move</button> <button class="red" data-f="dsel">Delete</button> <button data-f="csel">Clear</button></span><button data-f="all">Select all</button><button data-f="new">New folder</button><button data-f="up" class="primary">Upload</button><button data-f="view">Grid / list</button><input id="pick" type="file" multiple hidden></div>
 <div id="fmsg" class="dim"></div><div id="fm"></div><dialog id="pv"></dialog></div>
 <div class="tab" id="t-uploads">
@@ -1080,7 +1091,10 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 <h2 id="uploads-h" style="margin-top:0">Recent uploads</h2>
 <div id="qrow"><input id="q" type="search" placeholder="Search file name, link, IP, status..." autocomplete="off"><span id="qinfo" class="dim"></span></div>
 <div id="uploads"></div></div>
-<div class="tab" id="t-access"><div id="rest"></div></div>
+<div class="tab" id="t-tokens"><div id="tk"></div></div>
+<div class="tab" id="t-bans"><div id="bn"></div></div>
+<div class="tab" id="t-accounts"><div id="ac"></div></div>
+<div class="tab" id="t-server"><div id="sv"></div></div>
 </div></div></div>
 <script>
 // In-page replacement for confirm(), prompt() and alert().
@@ -1117,6 +1131,19 @@ async function go(){U=document.getElementById('usr').value.trim();T=document.get
   load(true)}
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
+const TABS=['overview','files','uploads','tokens','bans','accounts','server'];
+function tabFromPath(){const m=location.pathname.replace(/\\/+$/,'').split('/')[2];return TABS.includes(m)?m:'overview'}
+function showTab(name,push){
+  if(!TABS.includes(name))name='overview';
+  document.querySelectorAll('#sidenav [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===name));
+  document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+name));
+  const url=name==='overview'?'/admin':'/admin/'+name;
+  if(push&&location.pathname!==url)history.pushState({tab:name},'',url);
+  document.title='CDN admin - '+name[0].toUpperCase()+name.slice(1);
+  if(push)window.scrollTo(0,0);
+}
+window.addEventListener('popstate',()=>showTab(tabFromPath(),false));
+showTab(tabFromPath(),false);
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-p]');if(!b)return;
   if(b.dataset.ask&&!await ask(b.dataset.ask,{ok:b.textContent,danger:b.classList.contains('red')}))return;
@@ -1179,7 +1206,7 @@ function preview(x){
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');
-  if(t){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t.dataset.tab));return}
+  if(t){if(e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;e.preventDefault();showTab(t.dataset.tab,true);return}
   const b=e.target.closest('[data-f]');if(!b)return;e.preventDefault();
   const f=b.dataset.f,x=FI[b.dataset.i];
   try{
@@ -1252,17 +1279,8 @@ function logout(){fetch('/api/admin/logout',{method:'POST'}).catch(()=>{});sessi
 function render(s){
   const me=(s.whoami||{}).detected,banned=s.bans,toks=s.tokens||[],nfr=toks.length,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
   
-  document.getElementById('jumpbar').innerHTML=`
-    <a href="#uploads-h">Uploads (${nf(s.matched)})</a>
-    <a href="#pending"${pend.length?' class="has-badge"':''}>Approval (${pend.length})</a>
-    <a href="#tokens">Tokens (${nfr})</a>
-    <a href="#bans">Bans (${nb})</a>
-    <a href="#gh-sec">Accounts</a>
-    <a href="#who">Server IP</a>
-  `;
-
-  const tile=(n,l,c,href)=>`<${href?`a href="${href}"`:'div'} class="tile ${c||''}"><b>${n}</b><span>${l}</span></${href?'a':'div'}>`;
-  let t=`<div class="tiles">${tile(nf(s.total),'uploads saved')}${tile(nf(s.blocked),'blocked attempts',s.blocked?'amb':'')}${tile(nb,'banned IPs','','#bans')}${tile(pend.length,'awaiting approval',pend.length?'amb':'','#pending')}</div>`;
+  const tile=(n,l,c,href,tab)=>`<${href?`a href="${href}"${tab?` data-tab="${tab}"`:''}`:'div'} class="tile ${c||''}"><b>${n}</b><span>${l}</span></${href?'a':'div'}>`;
+  let t=`<div class="tiles">${tile(nf(s.total),'uploads saved')}${tile(nf(s.blocked),'blocked attempts',s.blocked?'amb':'')}${tile(nb,'banned IPs','','/admin/bans','bans')}${tile(pend.length,'awaiting approval',pend.length?'amb':'','/admin/accounts','accounts')}</div>`;
   if(s.error)t+=`<div class="banner">${esc(s.error)}</div>`;
   
   t+=`<details id="pending" class="box" ${pend.length?'open':''}>
@@ -1273,6 +1291,7 @@ function render(s){
     t+='</table></div>';
   }else t+='<p class="dim" style="margin:2px 0">Nothing waiting. A new GitHub account shows up here after its first sync.</p>';
   t+='</div></details>';
+  const ovHtml=t;t='';
 
   const nowS=s.now;
   t+=`<details id="tokens" class="box" open><summary>Upload tokens (${nfr})</summary><div class="content"><p class="dim" style="margin:2px 0 8px">Give a friend a token and they paste it on the Upload page to upload to <b>uploads</b> and <b>third-party</b>. They stay signed in until the token expires, on as many devices as you allow (default 1). Nobody else can upload. You, signed in, can upload anywhere.</p>`;
@@ -1285,12 +1304,13 @@ function render(s){
   if(!nfr)t+=empty(7,'No tokens yet.');
   t+=`</table></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input id="tname" type="text" placeholder="Name (who is it for)" aria-label="Token name" maxlength="50" style="flex:2;min-width:10rem"><select id="tdays" aria-label="Expires" onchange="tdaysChange()"><option value="1">1 day</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="0">No expiry</option><option value="c">Custom days...</option></select><input id="tcustom" type="number" min="1" max="3650" placeholder="days" aria-label="Custom days" style="display:none;width:6rem"><input id="tdev" type="number" min="1" max="100" value="1" aria-label="Devices allowed" title="Devices allowed" style="width:5rem"><button class="primary" onclick="createToken()">Create token</button></div></div></details>`;
 
-  t+=`<details id="bans" class="box"><summary>Banned IPs (${nb})</summary><div class="content"><div class="table-wrap"><table><tr><th>IP</th><th>Since</th><th>Note</th><th></th></tr>`;
+  const tkHtml=t;t='';
+  t+=`<details id="bans" class="box" open><summary>Banned IPs (${nb})</summary><div class="content"><div class="table-wrap"><table><tr><th>IP</th><th>Since</th><th>Note</th><th></th></tr>`;
   for(const ip in banned)t+=`<tr><td class="name mono">${esc(ip)}</td><td>${fmt(banned[ip].t)}</td><td>${esc(banned[ip].note||'')}</td><td class="act">${btn('Unban','','/api/admin/unban',{ip})}</td></tr>`;
   if(!nb)t+=empty(4,'None.');
   t+='</table></div></div></details>';
   const keepIds=['tname','tdays','tcustom','tdev'],keep=keepIds.map(i=>{const e=document.getElementById(i);return e?e.value:''});
-  document.getElementById('top').innerHTML=t;
+  document.getElementById('ov').innerHTML=ovHtml;document.getElementById('tk').innerHTML=tkHtml;document.getElementById('bn').innerHTML=t;
   keepIds.forEach((i,n)=>{const e=document.getElementById(i);if(e&&keep[n])e.value=keep[n]});tdaysChange();
 
   // Single Line Stagit-Style Table for Uploads
@@ -1315,7 +1335,7 @@ function render(s){
   document.getElementById('uploads').innerHTML=u+'</table></div>';
   document.getElementById('qinfo').textContent=Q?`${s.matched} match${s.matched===1?'':'es'} of ${s.total}`:`${nf(s.total)} saved`;
 
-  let r=`<details id="gh-sec" class="box"><summary>GitHub accounts (${s.gh.length})</summary><div class="content"><div class="table-wrap"><table><tr><th>Account</th><th>Status</th><th>Repos</th><th>Syncs</th><th>Last IP</th><th>Last sync</th><th></th></tr>`;
+  let r=`<details id="gh-sec" class="box" open><summary>GitHub accounts (${s.gh.length})</summary><div class="content"><div class="table-wrap"><table><tr><th>Account</th><th>Status</th><th>Repos</th><th>Syncs</th><th>Last IP</th><th>Last sync</th><th></th></tr>`;
   for(const [k,g] of s.gh){
     const c=g.status==='allowed'?'<span class="badge ok">OK</span>':g.status==='banned'?'<span class="badge bad">BANNED</span>':'<span class="badge warn">PENDING</span>';
     r+=`<tr><td class="name">${esc(g.owner)}</td><td>${c}</td><td>${esc((g.repos||[]).join(', '))}</td><td>${g.syncs}</td><td class="mono">${esc(g.last_ip)}</td><td>${fmt(g.last)}</td><td class="act">${g.status!=='allowed'?btn('Allow','green',GH,{key:k,action:'allow'}):btn('Revoke','',GH,{key:k,action:'revoke'})} ${g.status!=='banned'?btn('Ban','red',GH,{key:k,action:'ban'},'Ban this GitHub account?'):''}</td></tr>`;
@@ -1323,9 +1343,10 @@ function render(s){
   if(!s.gh.length)r+=empty(7,'No GitHub syncs yet.');
   r+=`</table></div><p class="dim" style="font-size:12px;margin:8px 0 0">Always allowed: ${esc(s.always_allow.join(', ')||'none')}</p></div></details>`;
 
+  const acHtml=r;r='';
   const w=s.whoami,kv=(a,b)=>`<tr><td>${a}</td><td class="mono">${esc(b==null||b===''?'-':b)}</td></tr>`;
-  r+=`<details id="who" class="box who"${!w.ok?' open':''}><summary>Your IP: <span class="mono ${w.ok?'ok':'bad'}">${esc(w.detected)}</span>${w.ok?'':' <span class="bad">looks wrong</span>'}</summary><div class="content"><div class="table-wrap"><table>${kv('X-Forwarded-For',w.x_forwarded_for)}${kv('CF-Connecting-IP',w.cf_connecting_ip)}${kv('Socket peer',w.socket_peer)}${kv('Settings','TRUST_CF_CONNECTING_IP='+(w.trust_cf_header?1:0)+', TRUSTED_PROXY_HOPS='+w.proxy_hops)}</table></div><p class="dim">Must be your real public IP, or bans will hit the wrong address.</p></div></details>`;
-  document.getElementById('rest').innerHTML=r;
+  r+=`<details id="who" class="box who" open><summary>Your IP: <span class="mono ${w.ok?'ok':'bad'}">${esc(w.detected)}</span>${w.ok?'':' <span class="bad">looks wrong</span>'}</summary><div class="content"><div class="table-wrap"><table>${kv('X-Forwarded-For',w.x_forwarded_for)}${kv('CF-Connecting-IP',w.cf_connecting_ip)}${kv('Socket peer',w.socket_peer)}${kv('Settings','TRUST_CF_CONNECTING_IP='+(w.trust_cf_header?1:0)+', TRUSTED_PROXY_HOPS='+w.proxy_hops)}</table></div><p class="dim">Must be your real public IP, or bans will hit the wrong address.</p></div></details>`;
+  document.getElementById('ac').innerHTML=acHtml;document.getElementById('sv').innerHTML=r;
 }
 document.getElementById('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value.trim();load()},250)});
 for(const id of ['usr','tok'])document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')go()});
