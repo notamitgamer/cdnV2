@@ -1027,6 +1027,9 @@ button{min-height:34px;padding:5px 12px;background:transparent}
 .side{width:170px;border-right:1px solid var(--border);padding-right:12px;min-height:60vh}
 .side button{border:0;border-left:2px solid transparent;font-size:12px;padding:10px 12px}.side button.on{border-left-color:var(--accent)}
 input:not([type=checkbox]){border-radius:var(--r);appearance:none;-webkit-appearance:none}input:focus{outline:0;border-color:var(--accent)}
+select{font:inherit;font-size:14px;padding:8px 32px 8px 10px;border-radius:var(--r);border:1px solid var(--border);background-color:var(--bg);color:var(--text);cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+select:focus{outline:0;border-color:var(--accent)}
+select option{background:var(--bg);color:var(--text)}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;width:18px!important;height:18px;padding:0;margin:0;flex:none;vertical-align:middle;border:1px solid var(--border-strong)}
 input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--bg)}
