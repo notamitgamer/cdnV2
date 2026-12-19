@@ -1063,6 +1063,9 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 #login input{flex:none;max-width:none;min-height:46px;padding:0 12px;border-radius:var(--r)}#login input:focus{outline:2px solid var(--accent);outline-offset:1px}
 #login button{min-height:46px;font-size:15px;font-weight:600;border-radius:var(--r);cursor:pointer}#login button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #login #lerr:not(:empty){padding:9px 11px;border:1px solid var(--danger-border,var(--danger));background:var(--danger-soft);border-radius:var(--r);font-size:13px}
+#loginfoot{margin:48px auto 0;max-width:600px;text-align:center;color:var(--muted);font-size:13px}#login[style*="none"]~#loginfoot,html.in #loginfoot{display:none}
+#loginfoot .art{width:min(100%,600px);margin:0 auto 18px}#loginfoot nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px}#loginfoot a{color:var(--muted)}#loginfoot a:hover{color:var(--accent)}
+#loginfoot p{margin:14px 0 0;line-height:1.7}#loginfoot p a{color:var(--text);text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
 #ask{width:min(420px,92vw);padding:20px}#ask::backdrop,#pv::backdrop{background:var(--scrim)}
 #ask p{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}#ask input{max-width:none;margin-bottom:14px}#ask div{display:flex;justify-content:flex-end;gap:8px}
 #ask .danger{background:var(--danger);border-color:var(--danger);color:var(--on-solid)}
@@ -1078,6 +1081,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 <header class="bar"><a class="home" href="/" aria-label="Back to the CDN homepage" title="Back to homepage"><img src="/static/icons/logo.svg" alt="" width="28" height="28"><h1>CDN admin</h1></a><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
 <div id="boot" role="status" aria-label="Loading"></div>
 <div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p class="sub">Manage files, uploads and access.</p><div class="onlyowner" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><b>Owner only</b>This page is private. Only the site owner can sign in, and every other account, including other GitHub users, is refused. Have an upload token? Use it on the <a href="/new">Upload page</a>, not here.</div></div><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
+<footer id="loginfoot"><div class="art"><script src="https://raw.cdn.amit.is-a.dev/assets/signature.js" data-color="var(--muted)"></script></div><nav aria-label="Footer"><a href="/documentation">Docs</a><a href="/new">Upload</a><a href="/history">History</a><a href="/stats">Stats</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://github.com/notamitgamer/cdnV2">GitHub</a></nav><p>&copy; 2026 <a href="https://github.com/notamitgamer">notamitgamer</a> &middot; <a href="https://github.com/notamitgamer/cdnV2/blob/main/LICENSE">MIT License</a><br>nothing here is a permanent fixture.__COMMIT__</p></footer>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
 <div class="shell"><nav class="side" id="sidenav"><button data-tab="overview">Overview</button><button data-tab="files">Files</button><button data-tab="uploads">Uploads</button><button data-tab="tokens">Tokens</button><button data-tab="bans">Bans</button><button data-tab="accounts">Accounts</button><button data-tab="server">Server</button></nav>
@@ -1362,3 +1366,5 @@ def _shared_tokens() -> str:
 
 
 _PAGE = _PAGE.replace("/*TOKENS*/", _shared_tokens())
+_SHA = os.getenv("RENDER_GIT_COMMIT", "").strip()
+_PAGE = _PAGE.replace("__COMMIT__", (f'<br>running commit <a href="https://github.com/notamitgamer/cdnV2/commit/{_SHA}">{_SHA[:7]}</a>' if re.fullmatch(r"[0-9a-f]{7,40}", _SHA) else ""))
