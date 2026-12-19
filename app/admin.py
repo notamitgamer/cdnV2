@@ -1036,7 +1036,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .f .ic{border-radius:0}
 #login{display:flex;flex-direction:column;align-items:stretch;gap:12px;max-width:380px;margin:12vh auto 0;padding:28px 24px;border:1px solid var(--border);background:var(--surface)}
 #login img{width:44px;height:44px}#login h2{margin:6px 0 0;font:600 24px var(--font);letter-spacing:0;text-transform:none;color:var(--text)}
-#login p{margin:0 0 8px;color:var(--muted)}#login input{flex:none;max-width:none;min-height:44px}#login button{min-height:44px;font-size:14px}
+#login p{margin:0 0 8px;color:var(--muted)}#login p.onlyowner{padding:8px 10px;border:1px solid var(--border-strong);background:var(--bg);font-size:13px}#login input{flex:none;max-width:none;min-height:44px}#login button{min-height:44px;font-size:14px}
 #ask{width:min(420px,92vw);padding:20px}#ask::backdrop,#pv::backdrop{background:var(--scrim)}
 #ask p{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}#ask input{max-width:none;margin-bottom:14px}#ask div{display:flex;justify-content:flex-end;gap:8px}
 #ask .danger{background:var(--danger);border-color:var(--danger);color:var(--on-solid)}
@@ -1050,7 +1050,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .cards td.empty{padding:14px 12px}}
 </style></head><body>
 <header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
-<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
+<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><p class="onlyowner">Only the owner can sign in here. You cannot, and other GitHub accounts are refused. The sign-in app is private.</p><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
 <div class="shell"><nav class="side"><button data-tab="files" class="on">Files</button><button data-tab="uploads">Uploads</button><button data-tab="access">Access</button></nav>

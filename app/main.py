@@ -1258,6 +1258,14 @@ async def serve(request: Request, path: str):
             ctx,
         )
 
+    if clean_path == "notice":
+        ctx = await render_context({"page": "notice"})
+        return templates.TemplateResponse(
+            request,
+            "notice.html",
+            ctx,
+        )
+
     if clean_path == "terms":
         ctx = await render_context({"page": "terms"})
         return templates.TemplateResponse(
