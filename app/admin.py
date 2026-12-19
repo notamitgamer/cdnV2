@@ -942,6 +942,10 @@ _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <script>try{if(sessionStorage.getItem('t'))document.documentElement.className='in'}catch(e){}</script>
 <style>
 html.in #login{display:none}
+#boot{display:none;width:28px;height:28px;margin:30vh auto 0;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+html.in #boot{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#boot{animation-duration:2.4s}}
 @font-face{font-family:"Plex Sans";font-weight:400;font-display:swap;src:url("/static/fonts/plex-sans-400.woff2") format("woff2")}
 @font-face{font-family:"Plex Sans";font-weight:600;font-display:swap;src:url("/static/fonts/plex-sans-600.woff2") format("woff2")}
 @font-face{font-family:"Plex Sans";font-weight:700;font-display:swap;src:url("/static/fonts/plex-sans-700.woff2") format("woff2")}
@@ -1054,6 +1058,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .cards td.empty{padding:14px 12px}}
 </style></head><body>
 <header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
+<div id="boot" role="status" aria-label="Loading"></div>
 <div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
@@ -1192,11 +1197,13 @@ for(const ev of ['dragover','dragleave','drop'])$('fm').addEventListener(ev,e=>{
 async function load(first){
   try{
     const s=await api('/api/admin/state?q='+encodeURIComponent(Q));
+    document.getElementById('boot').style.display='none';
     document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';document.getElementById('nav').style.display='flex';
     render(s);if(first)files();if(!timer)timer=setInterval(load,20000);
   }catch(e){
     if(first||!T){document.getElementById('lerr').textContent=e.message}
     if(timer){clearInterval(timer);timer=null}
+    document.getElementById('boot').style.display='none';
     document.getElementById('login').style.display='flex';document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';
   }
 }
