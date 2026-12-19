@@ -1320,6 +1320,7 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 /* ============================== Labels and thumbnails ============================== */
 .field-label, .listing-toolbar__counts { font-family: var(--mono); font-size: var(--fs-xs); font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; }
 .upload-note { margin: -0.5rem 0 1.25rem; color: var(--muted); font-size: var(--fs-sm); }
+#token-box .upload-note { margin: 0.75rem 0 1.25rem; }
 .copy-all { justify-self: start; }
 .thumb { display: none; }
 html[data-view="grid"] body[data-page="listing"] #file-list .list-item .thumb { display: block; width: 100%; height: 6.5rem; object-fit: cover; background: var(--surface-2); }
