@@ -955,7 +955,7 @@ html.in #boot{display:block}
 /*TOKENS*/
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font:14px/1.45 var(--font);margin:0 auto;padding:14px 14px 64px;background:var(--bg);color:var(--text);max-width:1200px;-webkit-text-size-adjust:100%}
-header.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+header.bar .home{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}header.bar .home img{display:block;border-radius:4px}header.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 h1{font-size:18px;margin:0}h2{font-size:14px;margin:20px 0 8px;color:var(--muted);font-weight:600;scroll-margin-top:54px}
 a{color:var(--accent);text-decoration:none}
 .links{display:flex;gap:8px;align-items:center}
@@ -1057,7 +1057,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .cards td.name{padding:10px 12px;background:var(--surface-2);font-weight:600}.cards td.act{padding:8px 12px}
 .cards td.empty{padding:14px 12px}}
 </style></head><body>
-<header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
+<header class="bar"><a class="home" href="/" aria-label="Back to the CDN homepage" title="Back to homepage"><img src="/static/icons/logo.svg" alt="" width="28" height="28"><h1>CDN admin</h1></a><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
 <div id="boot" role="status" aria-label="Loading"></div>
 <div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><p class="onlyowner">Only the owner can sign in here. You cannot, and other GitHub accounts are refused. The sign-in app is private.</p><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <dialog id="ask"></dialog>

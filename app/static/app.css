@@ -507,6 +507,8 @@ body.turbo-loading .page { opacity: 0.55; pointer-events: none; transition: opac
 .callout-warning { background: var(--warning-soft); border-color: var(--warning-border); }
 .callout-warning > svg { color: var(--warning); }
 .callout a { font-weight: 550; }
+.callout-note { font-size: calc(var(--fs-md) - 1pt); }
+.callout-note > span { min-width: 0; }
 .alert-danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 
 .toasts {
