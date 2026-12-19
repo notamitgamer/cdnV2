@@ -1066,7 +1066,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 #ask{width:min(420px,92vw);padding:20px}#ask::backdrop,#pv::backdrop{background:var(--scrim)}
 #ask p{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}#ask input{max-width:none;margin-bottom:14px}#ask div{display:flex;justify-content:flex-end;gap:8px}
 #ask .danger{background:var(--danger);border-color:var(--danger);color:var(--on-solid)}
-@media(max-width:720px){.side{border:0;border-bottom:1px solid var(--border);padding:0;min-height:0}.side button{flex:1;text-align:center;border-left:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--accent)}.side{overflow-x:auto}.side button{flex:none}}
+@media(max-width:720px){.side{border:0;border-bottom:1px solid var(--border);padding:0;min-height:0}.side button{flex:1;text-align:center;border-left:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--accent)}.side{overflow-x:auto;width:100%;box-sizing:border-box;scrollbar-width:none}.side::-webkit-scrollbar{display:none}.side button{flex:none;padding:10px 14px;white-space:nowrap}}
 @media(max-width:720px){
 .cards{border:0;background:none;overflow:visible}.cards table,.cards tbody,.cards tr,.cards td{display:block}
 .cards tr:first-child{display:none}.cards tr{border:1px solid var(--border);background:var(--surface);margin-bottom:10px}
@@ -1140,6 +1140,7 @@ function showTab(name,push){
   const url=name==='overview'?'/admin':'/admin/'+name;
   if(push&&location.pathname!==url)history.pushState({tab:name},'',url);
   document.title='CDN admin - '+name[0].toUpperCase()+name.slice(1);
+  const ab=document.querySelector('#sidenav [data-tab].on');if(ab&&ab.scrollIntoView)ab.scrollIntoView({inline:'center',block:'nearest'});
   if(push)window.scrollTo(0,0);
 }
 window.addEventListener('popstate',()=>showTab(tabFromPath(),false));
