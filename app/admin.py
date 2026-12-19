@@ -775,7 +775,9 @@ async def admin_ban(request: Request, body: IpBody):
         ip = str(ipaddress.ip_address(body.ip.strip()))
     except ValueError:  # also stops "unknown" (undetectable IP) from banning everyone
         raise HTTPException(status_code=400, detail="Not a valid IP address.")
-    from .upload_guard import is_cloudflare_ip
+    from .upload_guard import is_cloudflare_ip, get_client_ip
+    if ip == get_client_ip(request):
+        raise HTTPException(status_code=400, detail="That is your own IP address. Banning it would lock you out.")
     if not ipaddress.ip_address(ip).is_global or is_cloudflare_ip(ip):
         raise HTTPException(
             status_code=400,
@@ -1248,7 +1250,7 @@ const empty=(n,t)=>`<tr><td class="empty dim" colspan="${n}">${t}</td></tr>`;
 function logout(){fetch('/api/admin/logout',{method:'POST'}).catch(()=>{});sessionStorage.removeItem('t');sessionStorage.removeItem('u');T='';U='';if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
 
 function render(s){
-  const banned=s.bans,toks=s.tokens||[],nfr=toks.length,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
+  const me=(s.whoami||{}).detected,banned=s.bans,toks=s.tokens||[],nfr=toks.length,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
   
   document.getElementById('jumpbar').innerHTML=`
     <a href="#uploads-h">Uploads (${nf(s.matched)})</a>
@@ -1296,7 +1298,7 @@ function render(s){
   for(const r of s.log){
     const stBadge=r.status==='ok'?'<span class="badge ok">OK</span>':r.status==='deleted'?'<span class="badge dim">DEL</span>':`<span class="badge bad">${esc(r.status)}</span>`;
     const live=r.path&&r.status==='ok';
-    const acts=(r.method==='github'?'':r.ip in banned?'<span class="dim" style="font-size:11px">Banned</span>':btn('Ban IP','red','/api/admin/ban',{ip:r.ip},'Ban '+r.ip+'?'))+(live?' '+btn('Delete','red','/api/admin/delete',{path:r.path},'Delete '+r.path+' from the CDN?'):'');
+    const acts=(r.method==='github'?'':r.ip in banned?'<span class="dim" style="font-size:11px">Banned</span>':r.ip===me?'<span class="dim" style="font-size:11px">Your IP</span>':btn('Ban IP','red','/api/admin/ban',{ip:r.ip},'Ban '+r.ip+'?'))+(live?' '+btn('Delete','red','/api/admin/delete',{path:r.path},'Delete '+r.path+' from the CDN?'):'');
     const nameLink=live?`<a href="/${encodeURI(r.path)}" target="_blank" rel="noopener">${esc(r.name)}</a>`:esc(r.name);
     
     u+=`<tr>
