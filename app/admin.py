@@ -707,10 +707,12 @@ class PathBody(BaseModel):
 
 
 @router.get("/admin", response_class=HTMLResponse)
-async def admin_page():
+async def admin_page(request: Request):
     if not enabled():
         raise HTTPException(status_code=404, detail="Not found")
     page = _PAGE.replace('"__AUTHMETHODS__"', json.dumps({"github": GITHUB_LOGIN_ON, "password": PASSWORD_LOGIN_ON}))
+    if is_owner(request):  # already signed in: never paint the login form first
+        page = page.replace('<html lang="en">', '<html lang="en" class="in">', 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
@@ -937,7 +939,9 @@ async def admin_delete(request: Request, body: PathBody):
     return await _mutate_and_save()
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>CDN admin</title>
+<script>try{if(sessionStorage.getItem('t'))document.documentElement.className='in'}catch(e){}</script>
 <style>
+html.in #login{display:none}
 @font-face{font-family:"Plex Sans";font-weight:400;font-display:swap;src:url("/static/fonts/plex-sans-400.woff2") format("woff2")}
 @font-face{font-family:"Plex Sans";font-weight:600;font-display:swap;src:url("/static/fonts/plex-sans-600.woff2") format("woff2")}
 @font-face{font-family:"Plex Sans";font-weight:700;font-display:swap;src:url("/static/fonts/plex-sans-700.woff2") format("woff2")}
