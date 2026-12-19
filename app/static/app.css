@@ -1153,7 +1153,11 @@ html[data-pane-open] .burger path:nth-child(3) { transform: rotate(-45deg) trans
 
     html[data-pane="off"] body { padding-left: var(--rail-w); }
     html[data-pane="off"] .pane { width: var(--rail-w); }
-    html[data-pane="off"] .pane__head { padding: 0 0 0 0.375rem; justify-content: flex-start; }
+    /* in the rail the hamburger sits on top and Sign in drops under it, so the two never share a row */
+    html[data-pane="off"] .pane__head { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0.15rem; min-height: 0; padding: 0.45rem 0 0.4rem 0.375rem; }
+    html[data-pane="off"] .pane__head { flex: 0 0 auto; }
+    html[data-pane="off"] .pane__head .icon-btn { flex: 0 0 auto; width: 2.25rem; height: 2.25rem; }
+    html[data-pane="off"] .pane__close { order: -1; }
     html[data-pane="off"] .pane__head .wordmark { display: none; }
     html[data-pane="off"] .pane__actions { flex-direction: column; padding: 0 0.4rem 0.6rem; }
     html[data-pane="off"] .pane__actions .btn { flex: 0 0 auto; justify-content: flex-start; padding-left: calc(0.6rem - 1px); padding-right: 0; border-color: transparent; }
