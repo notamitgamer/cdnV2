@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
 
-from .admin import is_banned, record_blocked
+from .admin import friend_from_request, friends_required, is_banned, is_owner, record_blocked
 
 
 # Video containers that are refused outright, by extension.
@@ -153,6 +153,8 @@ class UploadContext:
     folder: str
     method: str  # "file" or "url"
     user_agent: str = ""
+    who: str = ""        # e.g. "token: alice", shown in the admin upload log
+    token_id: str = ""
 
 
 async def inspect_upload(
@@ -173,9 +175,23 @@ async def inspect_upload(
         user_agent=request.headers.get("user-agent", "")[:300],
     )
 
+    # The owner (valid login session) skips every check below: any folder, videos, no VPN block or limits.
+    if is_owner(request):
+        return ctx
+
     if await is_banned(ctx.ip):
         await record_blocked(ctx, "banned")
         raise HTTPException(status_code=403, detail="You are banned from uploading to this CDN.")
+
+    if friends_required():
+        friend = await friend_from_request(request)
+        if not friend:
+            await record_blocked(ctx, "not_allowed")
+            raise HTTPException(
+                status_code=403,
+                detail="Uploads need an upload token. Ask the CDN owner for one, then paste it on the Upload page.",
+            )
+        ctx.who, ctx.token_id = f"token: {friend['name']}", friend["id"]
 
     if VPN_BLOCK and ctx.ip not in VPN_ALLOWLIST:
         v = await is_vpn(ctx.ip)

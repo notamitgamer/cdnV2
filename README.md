@@ -91,7 +91,8 @@ template.
 | `RAW_BASE_URL` | `https://$RAW_DOMAIN` | Public base URL for raw links. |
 | `OIDC_AUDIENCE` | `cdn.amit.is-a.dev` | Audience GitHub Actions workflows must request. Use your own hostname. |
 | `GH_ALWAYS_ALLOW` | `notamitgamer` | Comma-separated GitHub owners that may sync without approval. |
-| `ADMIN_TOKEN` | unset | Enables `/admin`. Leave unset to disable the dashboard, bans and allowlist. |
+| `ADMIN_TOKEN` | unset | Enables `/admin`, and with it the upload rules: only you (signed in) and upload-token holders can upload. Leave unset to disable the dashboard and keep uploads open to everyone. |
+| `HTML_TRUSTED_PREFIXES` | `notamitgamer/` | Comma-separated path prefixes whose HTML runs normally with `?viewhtml=true`. Every other `.html` is plain text, or a static page with scripts blocked. |
 | `ADMIN_USERNAME` | unset | If set, `/admin` sign-in also needs this username. |
 | `ADMIN_DATA_KEY` | `ADMIN_TOKEN` | Key used to encrypt saved admin state in the bucket. |
 | `VPN_BLOCK` | `1` | Refuse uploads from VPN/proxy IPs. |

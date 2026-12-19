@@ -16,6 +16,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import shutil
 import tempfile
 import time
@@ -27,7 +28,7 @@ from urllib.parse import unquote, urlparse
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from . import storage
@@ -44,7 +45,7 @@ STATE_PATH = "_admin/state.enc"
 MAX_LOG_ROWS = 2000
 SAVE_INTERVAL = 30
 
-_state: dict = {"log": [], "bans": {}, "gh": {}}
+_state: dict = {"log": [], "bans": {}, "gh": {}, "tokens": {}}
 _loaded = False
 _retry_at = 0.0
 _load_error = ""
@@ -103,6 +104,7 @@ async def ensure_loaded() -> bool:
         _state["log"] = saved.get("log", []) + _state["log"]
         _state["bans"] = {**saved.get("bans", {}), **_state["bans"]}
         _state["gh"] = {**saved.get("gh", {}), **_state["gh"]}
+        _state["tokens"] = {**saved.get("tokens", {}), **_state["tokens"]}
         _loaded, _load_error, _retry_at = True, "", 0.0
         if _loop_task is None:
             _loop_task = asyncio.create_task(_save_loop())
@@ -145,7 +147,10 @@ def _row(ip: str, name: str, path: str, size: int, method: str, ua: str = "", st
 
 async def record_upload(ctx, path: str) -> None:
     if await ensure_loaded():
-        _row(ctx.ip, ctx.filename, path, ctx.size, ctx.method, ctx.user_agent)
+        _row(ctx.ip, ctx.filename, path, ctx.size, ctx.method, ctx.user_agent, extra=getattr(ctx, "who", ""))
+        rec = _state["tokens"].get(getattr(ctx, "token_id", ""))
+        if rec:
+            rec["last"], rec["uses"] = int(time.time()), rec.get("uses", 0) + 1
 
 
 async def record_blocked(ctx, reason: str) -> None:
@@ -155,6 +160,170 @@ async def record_blocked(ctx, reason: str) -> None:
 
 async def is_banned(ip: str) -> bool:
     return enabled() and await ensure_loaded() and ip in _state["bans"]
+
+
+def friends_required() -> bool:
+    """Uploads need the owner login or an upload token, but only while the admin dashboard is on."""
+    return enabled()
+
+
+# -------------------------------------------------------------- upload tokens
+# A token is 256 random URL-safe characters, shown once when created. Only its SHA-256 is stored, so a leaked
+# state blob does not leak working tokens. Holders sign in once (cookie, up to 30 days) or send it as a Bearer header.
+
+FRIEND_COOKIE = "cdn_friend"
+TOKEN_ID_LEN = 8
+
+
+def _hash_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _find_token(raw: str) -> str | None:
+    h = _hash_token(raw)
+    found = None
+    for tid, rec in _state["tokens"].items():  # no early exit: constant work per attempt
+        if hmac.compare_digest(rec.get("hash", ""), h):
+            found = tid
+    return found
+
+
+def _token_live(tid: str) -> bool:
+    rec = _state["tokens"].get(tid)
+    return bool(rec) and (rec["exp"] == 0 or rec["exp"] > time.time())
+
+
+COOKIE_MAX = 400 * 24 * 3600  # browsers refuse cookies that live longer than this
+
+
+def _friend_sig(tid: str, did: str, exp: str) -> str:
+    return hmac.new(_session_key() + b"friend", f"{tid}.{did}.{exp}".encode(), hashlib.sha256).hexdigest()
+
+
+def _clean_device(did: str | None) -> str:
+    did = (did or "").strip()
+    return did if 8 <= len(did) <= 64 and re.fullmatch(r"[A-Za-z0-9_-]+", did) else ""
+
+
+def _handle(did: str) -> str:
+    """Public, non-secret name for a device. The device id itself is never sent back to anyone."""
+    return hashlib.sha256(did.encode()).hexdigest()[:10]
+
+
+def _ua_label(ua: str) -> str:
+    """'Chrome on Windows' style name for the list of signed-in devices."""
+    ua = ua or ""
+    browser = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"),
+                                   ("Safari/", "Safari"), ("curl", "curl"), ("python", "Python script")) if k in ua), "Browser")
+    system = next((n for k, n in (("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"),
+                                  ("Mac OS", "macOS"), ("Linux", "Linux")) if k in ua), "")
+    return f"{browser} on {system}" if system else browser
+
+
+def device_list(rec: dict, current: str = "") -> list:
+    out = [{"handle": _handle(d), "label": v.get("label", "Device"), "since": v["t"], "last": v["last"], "current": d == current}
+           for d, v in rec.get("devices", {}).items()]
+    return sorted(out, key=lambda x: x["last"], reverse=True)
+
+
+def _claim_device(rec: dict, did: str, ua: str = "") -> bool:
+    """Let this device use the token: known devices always pass, a new one only while a slot is free."""
+    global _dirty
+    devices = rec.setdefault("devices", {})
+    now = int(time.time())
+    if did in devices:
+        devices[did]["last"] = now
+        return True
+    if len(devices) >= rec.get("max_devices", 1):
+        return False
+    devices[did] = {"t": now, "last": now, "label": _ua_label(ua)}
+    _dirty = True
+    return True
+
+
+def make_friend_cookie(tid: str, did: str) -> tuple[str, int]:
+    """Cookie lasts as long as the token does (browsers cap it near 400 days)."""
+    rec = _state["tokens"][tid]
+    now = int(time.time())
+    exp = rec["exp"] or now + COOKIE_MAX
+    return f"{tid}.{did}.{exp}.{_friend_sig(tid, did, str(exp))}", max(min(exp - now, COOKIE_MAX), 1)
+
+
+async def friend_from_request(request: Request) -> dict | None:
+    """The upload-token holder making this request ({"id", "name"}), or None.
+
+    A browser proves itself with the sign-in cookie. A script sends the token as a Bearer header plus an
+    X-Device header of its own choosing; either way the device must fit within the token's device limit."""
+    if not enabled() or not await ensure_loaded():
+        return None
+    tid = did = None
+    auth = request.headers.get("authorization", "")
+    if auth.startswith("Bearer "):
+        found = _find_token(auth[7:].strip())
+        dev = _clean_device(request.headers.get("x-device"))
+        if found and dev and _token_live(found) and _claim_device(_state["tokens"][found], dev, request.headers.get("user-agent", "")):
+            tid, did = found, dev
+    else:
+        parts = (request.cookies.get(FRIEND_COOKIE) or "").split(".")
+        if len(parts) == 4:
+            tid_c, did_c, exp, sig = parts
+            if exp.isdigit() and int(exp) > time.time() and hmac.compare_digest(sig, _friend_sig(tid_c, did_c, exp)) \
+                    and _same_origin(request):
+                rec = _state["tokens"].get(tid_c)
+                if rec and did_c in rec.get("devices", {}):  # a reset or revoke kills the cookie at once
+                    tid, did = tid_c, did_c
+    if tid and _token_live(tid):
+        return {"id": tid, "name": _state["tokens"][tid]["name"], "device": did}
+    return None
+
+
+# --------------------------------------------------------------- owner session
+
+SESSION_COOKIE = "cdn_session"
+SESSION_TTL = 30 * 24 * 3600
+
+
+def _session_key() -> bytes:
+    # Includes ADMIN_TOKEN, so rotating the token signs every session out.
+    return hashlib.sha256(f"session|{ADMIN_TOKEN}|{ADMIN_USERNAME}|{_SECRET}".encode()).digest()
+
+
+def make_session() -> str:
+    exp = str(int(time.time()) + SESSION_TTL)
+    return f"{exp}.{hmac.new(_session_key(), exp.encode(), hashlib.sha256).hexdigest()}"
+
+
+def _valid_session(value: str | None) -> bool:
+    if not value or not enabled():
+        return False
+    exp, _, sig = value.partition(".")
+    if not exp.isdigit() or int(exp) < time.time():
+        return False
+    good = hmac.new(_session_key(), exp.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, good)
+
+
+def _same_origin(request: Request) -> bool:
+    """Cookie-authenticated writes must come from our own pages (CSRF guard on top of SameSite=Lax)."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return True
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        return site in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    if origin:
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+        return urlparse(origin).netloc == host
+    return False
+
+
+def is_owner(request: Request) -> bool:
+    """True for a request carrying a valid owner session cookie (and, for writes, from our own site)."""
+    return _valid_session(request.cookies.get(SESSION_COOKIE)) and _same_origin(request)
+
+
+def _is_https(request: Request) -> bool:
+    return request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip() == "https"
 
 
 # ------------------------------------------------------- GitHub sync allowlist
@@ -262,7 +431,7 @@ async def admin_files_upload(request: Request, file: UploadFile = File(...), fol
         await asyncio.to_thread(shutil.copyfileobj, file.file, tmp)
         tmp.flush()
         await asyncio.to_thread(_write, add=[(tmp.name, dest)])
-    return {"ok": True, "path": dest}
+    return {"ok": True, "path": dest, "raw_url": f"{RAW_BASE.rstrip('/')}/{dest}"}
 
 
 @router.post("/api/admin/files/mkdir")
@@ -306,7 +475,8 @@ async def admin_files_delete(request: Request, body: PathBody):
 
 # ------------------------------------------------------------------ dashboard
 
-def _require_admin(request: Request) -> None:
+def _check_credentials(request: Request, token: str, user: str) -> None:
+    """Raise 401/429 unless token (and username, when configured) are right. Failures are rate-limited per IP."""
     if not enabled():
         raise HTTPException(status_code=404, detail="Not found")
     from .upload_guard import get_client_ip  # lazy: upload_guard imports this module
@@ -317,9 +487,7 @@ def _require_admin(request: Request) -> None:
         fails.popleft()
     if len(fails) >= 8:
         raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute.")
-    token_ok = hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {ADMIN_TOKEN}".encode())
-    # sent URL-encoded, because HTTP headers cannot carry non-ASCII text
-    user = unquote(request.headers.get("x-admin-user", ""))
+    token_ok = hmac.compare_digest(f"Bearer {token}".encode(), f"Bearer {ADMIN_TOKEN}".encode())
     user_ok = not ADMIN_USERNAME or hmac.compare_digest(user.encode(), ADMIN_USERNAME.encode())
     if not (token_ok and user_ok):
         fails.append(now)
@@ -330,6 +498,125 @@ def _require_admin(request: Request) -> None:
             for k in to_delete:
                 _auth_fails.pop(k, None)
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def _require_admin(request: Request) -> None:
+    if not enabled():
+        raise HTTPException(status_code=404, detail="Not found")
+    if is_owner(request):
+        return
+    auth = request.headers.get("authorization", "")
+    token = auth[7:] if auth.startswith("Bearer ") else ""
+    # sent URL-encoded, because HTTP headers cannot carry non-ASCII text
+    _check_credentials(request, token, unquote(request.headers.get("x-admin-user", "")))
+
+
+class LoginBody(BaseModel):
+    token: str
+    user: str = ""
+
+
+@router.post("/api/admin/login")
+async def admin_login(request: Request, body: LoginBody):
+    _check_credentials(request, body.token, body.user)
+    resp = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    resp.set_cookie(SESSION_COOKIE, make_session(), max_age=SESSION_TTL, httponly=True,
+                    secure=_is_https(request), samesite="lax", path="/")
+    return resp
+
+
+@router.post("/api/admin/logout")
+async def admin_logout():
+    resp = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    resp.delete_cookie(SESSION_COOKIE, path="/")
+    return resp
+
+
+@router.get("/api/admin/me")
+async def admin_me(request: Request):
+    friend = None if is_owner(request) else await friend_from_request(request)
+    return JSONResponse({"owner": is_owner(request), "friend": friend["name"] if friend else None},
+                        headers={"Cache-Control": "no-store"})
+
+
+class FriendLoginBody(BaseModel):
+    token: str
+    device: str = ""  # random id the browser keeps in localStorage, so signing in again reuses its slot
+    remove: str = ""  # handle of another signed-in device to sign out first, to free its slot
+
+
+@router.post("/api/friend/login")
+async def friend_login(request: Request, body: FriendLoginBody):
+    if not enabled() or not await ensure_loaded():
+        raise HTTPException(status_code=404, detail="Not found")
+    from .upload_guard import get_client_ip  # lazy: upload_guard imports this module
+    ip = get_client_ip(request)
+    now = time.time()
+    fails = _auth_fails.setdefault(ip, deque())
+    while fails and now - fails[0] > 60:
+        fails.popleft()
+    if len(fails) >= 8:
+        raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute.")
+    tid = _find_token(body.token.strip())
+    if not tid or not _token_live(tid):
+        fails.append(now)
+        raise HTTPException(status_code=401, detail="That token is wrong, expired or was revoked.")
+    did = _clean_device(body.device)
+    if not did:
+        raise HTTPException(status_code=400, detail="Missing device id. Reload the page and try again.")
+    rec = _state["tokens"][tid]
+    if body.remove:  # holding the token is enough to sign other devices out of it
+        for d in [d for d in rec.get("devices", {}) if _handle(d) == body.remove and d != did]:
+            rec["devices"].pop(d)
+    if not _claim_device(rec, did, request.headers.get("user-agent", "")):
+        n = rec.get("max_devices", 1)
+        return JSONResponse(
+            {"detail": f"This token is signed in on {n} of {n} allowed device{'s' if n != 1 else ''}. "
+                       "Sign one out to use this device.",
+             "devices": device_list(rec), "max": n},
+            status_code=409, headers={"Cache-Control": "no-store"})
+    await _mutate_and_save()
+    value, max_age = make_friend_cookie(tid, did)
+    resp = JSONResponse({"ok": True, "name": _state["tokens"][tid]["name"]}, headers={"Cache-Control": "no-store"})
+    resp.set_cookie(FRIEND_COOKIE, value, max_age=max_age, httponly=True, secure=_is_https(request),
+                    samesite="lax", path="/")
+    return resp
+
+
+@router.get("/api/friend/devices")
+async def friend_devices(request: Request):
+    friend = await friend_from_request(request)
+    if not friend:
+        raise HTTPException(status_code=401, detail="Not signed in with an upload token.")
+    rec = _state["tokens"][friend["id"]]
+    return JSONResponse({"devices": device_list(rec, friend["device"]), "max": rec.get("max_devices", 1)},
+                        headers={"Cache-Control": "no-store"})
+
+
+class DeviceRemoveBody(BaseModel):
+    handle: str
+
+
+@router.post("/api/friend/devices/remove")
+async def friend_device_remove(request: Request, body: DeviceRemoveBody):
+    """Sign one of the token's devices out (this one included)."""
+    friend = await friend_from_request(request)
+    if not friend:
+        raise HTTPException(status_code=401, detail="Not signed in with an upload token.")
+    rec = _state["tokens"][friend["id"]]
+    gone = [d for d in rec.get("devices", {}) if _handle(d) == body.handle]
+    for d in gone:
+        rec["devices"].pop(d)
+    if not gone:
+        raise HTTPException(status_code=404, detail="No such device.")
+    return await _mutate_and_save()
+
+
+@router.post("/api/friend/logout")
+async def friend_logout():
+    resp = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    resp.delete_cookie(FRIEND_COOKIE, path="/")
+    return resp
 
 
 class IpBody(BaseModel):
@@ -388,6 +675,10 @@ async def admin_state(request: Request, q: str = ""):
         "now": int(time.time()), "error": _load_error,
         "log": rows[-300:][::-1], "matched": len(rows), "total": len(_state["log"]),
         "blocked": sum(1 for r in _state["log"] if r["status"] not in ("ok", "deleted")), "bans": _state["bans"],
+        "tokens": sorted(((k, {**{x: v for x, v in t.items() if x not in ("hash", "devices")},
+                               "ndev": len(t.get("devices", {})), "max_devices": t.get("max_devices", 1)})
+                          for k, t in _state["tokens"].items()),
+                         key=lambda kv: kv[1]["created"], reverse=True),
         "gh": sorted(_state["gh"].items(), key=lambda kv: kv[1].get("last", 0), reverse=True),
         "always_allow": sorted(GH_ALWAYS_ALLOW),
     }
@@ -424,6 +715,60 @@ async def admin_unban(request: Request, body: IpBody):
     if not await ensure_loaded():
         raise HTTPException(status_code=503, detail=_load_error)
     _state["bans"].pop(body.ip.strip(), None)
+    return await _mutate_and_save()
+
+
+class TokenCreateBody(BaseModel):
+    name: str
+    days: int = 0  # 0 = never expires
+    devices: int = 1  # how many devices may sign in with it
+
+
+class TokenRevokeBody(BaseModel):
+    id: str
+
+
+@router.post("/api/admin/token/create")
+async def admin_token_create(request: Request, body: TokenCreateBody):
+    _require_admin(request)
+    if not await ensure_loaded():
+        raise HTTPException(status_code=503, detail=_load_error)
+    name = body.name.strip()[:50]
+    if not name:
+        raise HTTPException(status_code=400, detail="Give the token a name (who it is for).")
+    if not 0 <= body.days <= 3650:
+        raise HTTPException(status_code=400, detail="Days must be 0 (never expires) to 3650.")
+    if not 1 <= body.devices <= 100:
+        raise HTTPException(status_code=400, detail="Devices must be between 1 and 100.")
+    raw = secrets.token_urlsafe(192)  # 256 characters
+    tid = uuid.uuid4().hex[:TOKEN_ID_LEN]
+    now = int(time.time())
+    _state["tokens"][tid] = {"name": name, "hash": _hash_token(raw), "created": now,
+                             "exp": now + body.days * 86400 if body.days else 0, "last": 0, "uses": 0,
+                             "max_devices": body.devices, "devices": {}}
+    await _mutate_and_save()
+    return {"ok": True, "id": tid, "token": raw}
+
+
+@router.post("/api/admin/token/reset")
+async def admin_token_reset(request: Request, body: TokenRevokeBody):
+    """Forget every device that signed in with this token; they all have to sign in again (new slots)."""
+    _require_admin(request)
+    if not await ensure_loaded():
+        raise HTTPException(status_code=503, detail=_load_error)
+    rec = _state["tokens"].get(body.id.strip())
+    if not rec:
+        raise HTTPException(status_code=404, detail="No such token.")
+    rec["devices"] = {}
+    return await _mutate_and_save()
+
+
+@router.post("/api/admin/token/revoke")
+async def admin_token_revoke(request: Request, body: TokenRevokeBody):
+    _require_admin(request)
+    if not await ensure_loaded():
+        raise HTTPException(status_code=503, detail=_load_error)
+    _state["tokens"].pop(body.id.strip(), None)
     return await _mutate_and_save()
 
 
@@ -669,7 +1014,10 @@ async function api(p,body){
   if(r.status===401||r.status===429){sessionStorage.removeItem('t');throw new Error((await r.json()).detail)}
   const j=await r.json();if(!r.ok)throw new Error(j.detail||r.status);return j;
 }
-function go(){U=document.getElementById('usr').value.trim();T=document.getElementById('tok').value.trim();sessionStorage.setItem('u',U);sessionStorage.setItem('t',T);load(true)}
+async function go(){U=document.getElementById('usr').value.trim();T=document.getElementById('tok').value.trim();sessionStorage.setItem('u',U);sessionStorage.setItem('t',T);
+  // Also sets the 30-day owner session cookie, so the rest of the site recognises you (upload, new folder, delete).
+  try{await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:T,user:U})})}catch(e){}
+  load(true)}
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
 document.addEventListener('click',async e=>{
@@ -789,15 +1137,26 @@ async function dlDelete(){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dl')dlCheck()});
 const GH='/api/admin/gh';
+let NEWTOK=null;
+async function createToken(){
+  const name=document.getElementById('tname').value.trim();let d=document.getElementById('tdays').value;
+  if(d==='c')d=document.getElementById('tcustom').value;
+  if(!name){ask('Give the token a name first (who it is for).',{info:true});return}
+  try{const r=await api('/api/admin/token/create',{name,days:parseInt(d,10)||0,devices:parseInt(document.getElementById('tdev').value,10)||1});NEWTOK={name,token:r.token};load()}catch(err){ask(err.message,{info:true})}
+}
+function copyTok(){navigator.clipboard.writeText(NEWTOK.token).then(()=>{document.getElementById('tcopy').textContent='Copied'}).catch(()=>{document.getElementById('tnewv').select()})}
+function doneTok(){NEWTOK=null;load()}
+function tdaysChange(){document.getElementById('tcustom').style.display=document.getElementById('tdays').value==='c'?'':'none'}
 const empty=(n,t)=>`<tr><td class="empty dim" colspan="${n}">${t}</td></tr>`;
-function logout(){sessionStorage.removeItem('t');sessionStorage.removeItem('u');T='';U='';if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
+function logout(){fetch('/api/admin/logout',{method:'POST'}).catch(()=>{});sessionStorage.removeItem('t');sessionStorage.removeItem('u');T='';U='';if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
 
 function render(s){
-  const banned=s.bans,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
+  const banned=s.bans,toks=s.tokens||[],nfr=toks.length,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
   
   document.getElementById('jumpbar').innerHTML=`
     <a href="#uploads-h">Uploads (${nf(s.matched)})</a>
     <a href="#pending"${pend.length?' class="has-badge"':''}>Approval (${pend.length})</a>
+    <a href="#tokens">Tokens (${nfr})</a>
     <a href="#bans">Bans (${nb})</a>
     <a href="#gh-sec">Accounts</a>
     <a href="#who">Server IP</a>
@@ -816,11 +1175,24 @@ function render(s){
   }else t+='<p class="dim" style="margin:2px 0">Nothing waiting. A new GitHub account shows up here after its first sync.</p>';
   t+='</div></details>';
 
+  const nowS=s.now;
+  t+=`<details id="tokens" class="box" open><summary>Upload tokens (${nfr})</summary><div class="content"><p class="dim" style="margin:2px 0 8px">Give a friend a token and they paste it on the Upload page to upload to <b>uploads</b> and <b>third-party</b>. They stay signed in until the token expires, on as many devices as you allow (default 1). Nobody else can upload. You, signed in, can upload anywhere.</p>`;
+  if(NEWTOK)t+=`<div class="banner" style="background:var(--surface-2);border-color:var(--border-strong)"><b>Token for ${esc(NEWTOK.name)}</b> - copy it now, it is never shown again.<textarea id="tnewv" readonly rows="4" class="mono" style="width:100%;margin:6px 0;box-sizing:border-box">${esc(NEWTOK.token)}</textarea><button class="primary" id="tcopy" onclick="copyTok()">Copy token</button> <button onclick="doneTok()">Done</button></div>`;
+  t+='<div class="table-wrap"><table><tr><th>Name</th><th>Created</th><th>Expires</th><th>Last used</th><th>Devices</th><th>Uploads</th><th></th></tr>';
+  for(const [id,k] of toks){
+    const exp=k.exp===0?'<span class="dim">never</span>':k.exp<nowS?'<span class="badge bad">EXPIRED</span>':fmt(k.exp);
+    t+=`<tr><td class="name">${esc(k.name)}</td><td>${fmt(k.created)}</td><td>${exp}</td><td>${k.last?fmt(k.last):'<span class="dim">never</span>'}</td><td>${k.ndev}/${k.max_devices}</td><td>${nf(k.uses||0)}</td><td class="act">${btn('Reset devices','','/api/admin/token/reset',{id},'Sign out every device using the token for '+k.name+'? They can sign in again, up to the device limit.')} ${btn('Revoke','red','/api/admin/token/revoke',{id},'Delete the token for '+k.name+'? It stops working immediately.')}</td></tr>`;
+  }
+  if(!nfr)t+=empty(7,'No tokens yet.');
+  t+=`</table></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input id="tname" type="text" placeholder="Name (who is it for)" aria-label="Token name" maxlength="50" style="flex:2;min-width:10rem"><select id="tdays" aria-label="Expires" onchange="tdaysChange()"><option value="1">1 day</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="0">No expiry</option><option value="c">Custom days...</option></select><input id="tcustom" type="number" min="1" max="3650" placeholder="days" aria-label="Custom days" style="display:none;width:6rem"><input id="tdev" type="number" min="1" max="100" value="1" aria-label="Devices allowed" title="Devices allowed" style="width:5rem"><button class="primary" onclick="createToken()">Create token</button></div></div></details>
+
   t+=`<details id="bans" class="box"><summary>Banned IPs (${nb})</summary><div class="content"><div class="table-wrap"><table><tr><th>IP</th><th>Since</th><th>Note</th><th></th></tr>`;
   for(const ip in banned)t+=`<tr><td class="name mono">${esc(ip)}</td><td>${fmt(banned[ip].t)}</td><td>${esc(banned[ip].note||'')}</td><td class="act">${btn('Unban','','/api/admin/unban',{ip})}</td></tr>`;
   if(!nb)t+=empty(4,'None.');
   t+='</table></div></div></details>';
+  const keepIds=['tname','tdays','tcustom','tdev'],keep=keepIds.map(i=>{const e=document.getElementById(i);return e?e.value:''});
   document.getElementById('top').innerHTML=t;
+  keepIds.forEach((i,n)=>{const e=document.getElementById(i);if(e&&keep[n])e.value=keep[n]});tdaysChange();
 
   // Single Line Stagit-Style Table for Uploads
   let u='<div class="table-wrap cards"><table><tr><th>File</th><th>Time</th><th>IP</th><th>Size</th><th>Via</th><th>Status</th><th></th></tr>';
@@ -858,7 +1230,7 @@ function render(s){
 }
 document.getElementById('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value.trim();load()},250)});
 for(const id of ['usr','tok'])document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')go()});
-if(T)load(true);
+if(T)load(true);else fetch('/api/admin/me').then(r=>r.json()).then(j=>{if(j.owner)load(true)}).catch(()=>{});
 </script></body></html>"""
 
 

@@ -63,6 +63,9 @@ jobs:
       - name: Admin file manager
         run: python tests/test_admin_files.py
 
+      - name: Access (owner login, upload tokens, device limits, HTML on the raw domain)
+        run: python tests/test_access.py
+
       - name: Smoke test (app imports, static pages render)
         env:
           HF_BUCKET_ID: ci/placeholder

@@ -13,13 +13,25 @@
         </div>
     </div>
 
+    <div class="field" id="token-box" hidden>
+        <label class="field-label" for="token-input">Upload token</label>
+        <div class="input-row">
+            <input type="password" id="token-input" class="text-input" placeholder="Paste the token the CDN owner gave you" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn" id="token-btn"><span>Sign in</span></button>
+        </div>
+        <p class="upload-note" id="token-msg">Uploading is limited to people with a token. Viewing and downloading are open to everyone.</p>
+        <ul class="device-list" id="token-choose" hidden></ul>
+    </div>
+    <p class="upload-note" id="token-in" hidden>Signed in as <strong id="token-name"></strong>. <a href="#" id="token-out">Sign out</a> <span id="token-count"></span></p>
+    <ul class="device-list" id="token-devs" hidden></ul>
+
     <label class="dropzone" id="dropzone" for="file-input">
         <span class="dropzone__icon">{{ icon('upload', 26, 1.75) }}</span>
         <span class="dropzone__title">Drag &amp; drop files here</span>
         <span class="dropzone__sub">or <u>click to browse</u> · you can also paste an image · no videos</span>
         <input type="file" id="file-input" class="sr-only" multiple>
     </label>
-    <p class="upload-note">Limits per IP: 200&nbsp;MB per hour and per file, 50&nbsp;MB per hour from links. <a href="/documentation#rate-limits">Details</a></p>
+    <p class="upload-note">Limits per IP: 200&nbsp;MB per hour and per file, 50&nbsp;MB per hour from links. Uploading needs an upload token. <a href="/documentation#rate-limits">Details</a></p>
 
     <div class="field">
         <label class="field-label" for="url-input">Or fetch a file from a link</label>

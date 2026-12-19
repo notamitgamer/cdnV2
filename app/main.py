@@ -44,7 +44,7 @@ from .gh_oidc import verify_actions_token
 from .shortener import shorten_url, get_destination_url
 from .upload_guard import get_client_ip, inspect_upload, is_video_upload
 from .stats import router as stats_router
-from .admin import router as admin_router, record_upload, is_banned, gh_check, gh_record
+from .admin import router as admin_router, record_upload, is_banned, is_owner, gh_check, gh_record
 
 app = FastAPI()
 app.include_router(thumbs_router)
@@ -54,13 +54,13 @@ templates = FastTemplates(directory="app/templates")
 
 STATIC_DIR = Path(__file__).parent / "static"
 _NO_STORE_FILES = {"manifest.json", "sw.js"}
-_REVALIDATE_FILES = {"prefetch.js", "fasttree.js", "pane.js", "listing.js", "videoguard.js", "app.css", "app.js"}
+_REVALIDATE_FILES = {"prefetch.js", "fasttree.js", "pane.js", "listing.js", "videoguard.js", "owner.js", "app.css", "app.js"}
 
 
 def _asset_version() -> str:
     """Short content hash of the UI's own stylesheet and scripts, used as ?v= so a deploy is never paired with stale files."""
     h = hashlib.sha1()
-    for name in ("app.css", "app.js", "pane.js", "listing.js", "videoguard.js"):
+    for name in ("app.css", "app.js", "pane.js", "listing.js", "videoguard.js", "owner.js"):
         try:
             h.update((STATIC_DIR / name).read_bytes())
         except OSError:
@@ -310,6 +310,22 @@ _RAW_WATERMARK = (
 _RAW_WATERMARK_EXTS = (".html", ".htm")
 _RAW_WATERMARK_MAX_BYTES = 5 * 1024 * 1024
 
+# HTML pages on the raw domain are shown as plain text unless the link ends in ?viewhtml=true.
+# With the flag, pages from the owner's own folders (HTML_TRUSTED_PREFIXES) run normally; anything else
+# (uploads, third-party, other people's GitHub syncs) is shown as a static page with scripts blocked, so the
+# CDN can't be used to host a game or app.
+_HTML_EXTS = (".html", ".htm", ".xhtml")
+HTML_TRUSTED_PREFIXES = tuple(
+    p.strip().strip("/").lower() + "/"
+    for p in os.getenv("HTML_TRUSTED_PREFIXES", "notamitgamer/").split(",")
+    if p.strip().strip("/")
+)
+_STATIC_ONLY_CSP = "sandbox; default-src 'none'; img-src * data:; media-src *; font-src *; style-src * 'unsafe-inline'"
+
+
+def _html_trusted(path: str) -> bool:
+    return path.strip("/").lower().startswith(HTML_TRUSTED_PREFIXES)
+
 
 def _inject_watermark(html: bytes, href: str) -> bytes:
     snippet = _RAW_WATERMARK.format(href=href).encode()
@@ -325,7 +341,9 @@ async def stream_raw(path: str, request: Request):
     req_headers = dict(auth_headers())
     range_header = request.headers.get("range")
     filename = path.split("/")[-1].lower()
-    watermark = filename.endswith(_RAW_WATERMARK_EXTS)
+    is_html = filename.endswith(_HTML_EXTS)
+    view_html = is_html and request.query_params.get("viewhtml", "").lower() in ("1", "true")
+    watermark = view_html and filename.endswith(_RAW_WATERMARK_EXTS)
     if range_header and not watermark:
         req_headers["Range"] = range_header
     req = client.build_request("GET", hf_url, headers=req_headers)
@@ -350,6 +368,11 @@ async def stream_raw(path: str, request: Request):
     resolved_type = _resolve_content_type(filename, headers.get("Content-Type"))
     if resolved_type:
         headers["Content-Type"] = resolved_type
+
+    if is_html and not view_html:
+        headers["Content-Type"] = "text/plain; charset=utf-8"
+    elif (is_html or filename.endswith(".svg")) and not _html_trusted(path):
+        headers["Content-Security-Policy"] = _STATIC_ONLY_CSP
 
     if watermark and r.status_code == 200 and int(r.headers.get("Content-Length") or 0) <= _RAW_WATERMARK_MAX_BYTES:
         try:
@@ -473,8 +496,13 @@ PUBLIC_UPLOAD_FOLDERS = {"uploads", "third-party"}
 ALLOWED_UPLOAD_FOLDERS = PUBLIC_UPLOAD_FOLDERS | {"github-attachment"}
 
 
-def _validate_folder(folder: str) -> str:
+def _validate_folder(folder: str, owner: bool = False) -> str:
     folder = (folder or "uploads").strip().strip("/")
+    if owner:  # the logged-in owner may write to any folder, except internal "_..." ones
+        parts = folder.split("/")
+        if "\\" in folder or any(p in ("", ".", "..") for p in parts) or parts[0].startswith("_"):
+            raise HTTPException(status_code=400, detail="Invalid or protected folder.")
+        return folder
     if folder not in ALLOWED_UPLOAD_FOLDERS:
         raise HTTPException(
             status_code=400,
@@ -489,7 +517,8 @@ async def handle_upload(
     files: list[UploadFile] = File(...),
     folder: str = Form("uploads"),
 ):
-    folder = _validate_folder(folder)
+    owner = is_owner(request)
+    folder = _validate_folder(folder, owner)
     client_ip = get_client_ip(request)
     results = []
 
@@ -503,7 +532,8 @@ async def handle_upload(
 
         try:
             guard_ctx = await inspect_upload(request, file.filename, temp_path, size, folder, "file")
-            _upload_limiter.check_and_record(client_ip, size)
+            if not owner:
+                _upload_limiter.check_and_record(client_ip, size)
         except HTTPException:
             os.remove(temp_path)
             raise
@@ -752,7 +782,8 @@ async def handle_upload_from_url(
     request: Request,
     body: UploadUrlRequest,
 ):
-    folder = _validate_folder(body.folder)
+    owner = is_owner(request)
+    folder = _validate_folder(body.folder, owner)
     client_ip = get_client_ip(request)
     url = body.url.strip()
 
@@ -827,10 +858,11 @@ async def handle_upload_from_url(
             folder,
             "url",
         )
-        _url_upload_limiter.check_and_record(
-            client_ip,
-            downloaded,
-        )
+        if not owner:
+            _url_upload_limiter.check_and_record(
+                client_ip,
+                downloaded,
+            )
     except HTTPException:
         os.remove(temp_path)
         raise

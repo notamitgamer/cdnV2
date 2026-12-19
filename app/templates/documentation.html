@@ -131,11 +131,12 @@
       <table>
         <tr><th>Field</th><th class="desc">What it is</th></tr>
         <tr><td><code>files</code></td><td class="desc">One or more files (multipart, repeatable field).</td></tr>
+        <tr><td><code>Authorization</code></td><td class="desc">Header, <code>Bearer &lt;upload token&gt;</code>, plus an <code>X-Device</code> header with any id of 8–64 letters, digits, <code>-</code> or <code>_</code>. Each token allows a fixed number of devices (default 1); the first ids to use it take the slots. Without a valid token the request is refused with <code>403</code>. Browsers sign in on the Upload page instead.</td></tr>
         <tr><td><code>folder</code></td><td class="desc">Optional. Must be exactly <code>uploads</code> or <code>third-party</code> — these are the only two folders this endpoint is allowed to write to. Defaults to <code>uploads</code>.</td></tr>
       </table>
       <h3>How it works</h3>
       <p>Each file is streamed to a temporary file named only by a random ID (your filename is never used in a filesystem path),
-         then checked in this order: banned IP, VPN/proxy address, video (by extension or file signature), and the
+         then checked in this order: banned IP, upload token (or owner sign-in), VPN/proxy address, video (by extension or file signature), and the
          upload limit (200&nbsp;MB per hour per client IP). It is then stored in the bucket at
          <code>&lt;folder&gt;/&lt;8-char-uuid&gt;-&lt;filename&gt;</code>. Any filename is accepted: directory parts are dropped,
          accents are simplified, and anything other than letters, digits, <code>.</code>, <code>_</code> and <code>-</code>
