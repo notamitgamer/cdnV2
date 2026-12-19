@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% set page_title = 'Upload notice' %}
+{% set page_description = "Uploads are limited to people with a token." %}
+{% block page_class %}prose{% endblock %}
+
+{% block content %}
+  <h1>Uploads are limited</h1>
+  <p>Because of too much misuse, uploading is no longer open to everyone. Only people with an upload token can upload. Viewing, downloading and sharing links is still open to everyone.</p>
+
+  <h2>How to get a token</h2>
+  <p>Tokens are given by the owner, Amit. Ask him directly, or open an issue at <a href="https://github.com/notamitgamer/cdnV2/issues">github.com/notamitgamer/cdnV2/issues</a> and say what you want to upload.</p>
+
+  <h2>Where to use it</h2>
+  <p>Open the <a href="/new">Upload page</a>, paste the token in the <em>Upload token</em> box and tap Sign in. You stay signed in until the token expires. For scripts, send it as <code>Authorization: Bearer &lt;token&gt;</code>, as described in the <a href="/documentation#uploading">docs</a>.</p>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>Each token has an expiry date and a limit on how many devices can use it.</li>
+    <li>The <a href="/terms">Terms of Use</a> still apply, and a token can be switched off at any time.</li>
+    <li>Videos are still not accepted.</li>
+  </ul>
+{% endblock %}

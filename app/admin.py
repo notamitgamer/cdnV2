@@ -707,10 +707,12 @@ class PathBody(BaseModel):
 
 
 @router.get("/admin", response_class=HTMLResponse)
-async def admin_page():
+async def admin_page(request: Request):
     if not enabled():
         raise HTTPException(status_code=404, detail="Not found")
     page = _PAGE.replace('"__AUTHMETHODS__"', json.dumps({"github": GITHUB_LOGIN_ON, "password": PASSWORD_LOGIN_ON}))
+    if is_owner(request):  # already signed in: never paint the login form first
+        page = page.replace('<html lang="en">', '<html lang="en" class="in">', 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
@@ -937,7 +939,13 @@ async def admin_delete(request: Request, body: PathBody):
     return await _mutate_and_save()
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>CDN admin</title>
+<script>try{if(sessionStorage.getItem('t'))document.documentElement.className='in'}catch(e){}</script>
 <style>
+html.in #login{display:none}
+#boot{display:none;width:28px;height:28px;margin:30vh auto 0;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+html.in #boot{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#boot{animation-duration:2.4s}}
 @font-face{font-family:"Plex Sans";font-weight:400;font-display:swap;src:url("/static/fonts/plex-sans-400.woff2") format("woff2")}
 @font-face{font-family:"Plex Sans";font-weight:600;font-display:swap;src:url("/static/fonts/plex-sans-600.woff2") format("woff2")}
 @font-face{font-family:"Plex Sans";font-weight:700;font-display:swap;src:url("/static/fonts/plex-sans-700.woff2") format("woff2")}
@@ -1036,7 +1044,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .f .ic{border-radius:0}
 #login{display:flex;flex-direction:column;align-items:stretch;gap:12px;max-width:380px;margin:12vh auto 0;padding:28px 24px;border:1px solid var(--border);background:var(--surface)}
 #login img{width:44px;height:44px}#login h2{margin:6px 0 0;font:600 24px var(--font);letter-spacing:0;text-transform:none;color:var(--text)}
-#login p{margin:0 0 8px;color:var(--muted)}#login input{flex:none;max-width:none;min-height:44px}#login button{min-height:44px;font-size:14px}
+#login p{margin:0 0 8px;color:var(--muted)}#login p.onlyowner{padding:8px 10px;border:1px solid var(--border-strong);background:var(--bg);font-size:13px}#login input{flex:none;max-width:none;min-height:44px}#login button{min-height:44px;font-size:14px}
 #ask{width:min(420px,92vw);padding:20px}#ask::backdrop,#pv::backdrop{background:var(--scrim)}
 #ask p{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}#ask input{max-width:none;margin-bottom:14px}#ask div{display:flex;justify-content:flex-end;gap:8px}
 #ask .danger{background:var(--danger);border-color:var(--danger);color:var(--on-solid)}
@@ -1050,7 +1058,8 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .cards td.empty{padding:14px 12px}}
 </style></head><body>
 <header class="bar"><h1>CDN admin</h1><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
-<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
+<div id="boot" role="status" aria-label="Loading"></div>
+<div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p>Sign in to manage files, uploads and access.</p><p class="onlyowner">Only the owner can sign in here. You cannot, and other GitHub accounts are refused. The sign-in app is private.</p><div id="pwbox" style="display:contents"><input id="usr" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password"><button class="primary" onclick="go()">Open dashboard</button></div><button class="primary" id="ghbtn" style="display:none" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
 <div class="shell"><nav class="side"><button data-tab="files" class="on">Files</button><button data-tab="uploads">Uploads</button><button data-tab="access">Access</button></nav>
@@ -1188,11 +1197,13 @@ for(const ev of ['dragover','dragleave','drop'])$('fm').addEventListener(ev,e=>{
 async function load(first){
   try{
     const s=await api('/api/admin/state?q='+encodeURIComponent(Q));
+    document.getElementById('boot').style.display='none';
     document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';document.getElementById('nav').style.display='flex';
     render(s);if(first)files();if(!timer)timer=setInterval(load,20000);
   }catch(e){
     if(first||!T){document.getElementById('lerr').textContent=e.message}
     if(timer){clearInterval(timer);timer=null}
+    document.getElementById('boot').style.display='none';
     document.getElementById('login').style.display='flex';document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';
   }
 }
