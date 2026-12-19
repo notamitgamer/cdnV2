@@ -13,9 +13,9 @@ import os
 import time
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from .admin import is_owner
+from .admin import is_owner, _valid_session, SESSION_COOKIE
 from .upload_guard import get_client_ip
 
 BAN_SECONDS = 60
@@ -55,7 +55,9 @@ def banned_response(left: int) -> HTMLResponse:
 
 
 @router.get("/signin", response_class=HTMLResponse)
-async def signin_page():
+async def signin_page(request: Request):
+    if _valid_session(request.cookies.get(SESSION_COOKIE)):  # already signed in: skip the form
+        return RedirectResponse("/admin", status_code=302, headers={"Cache-Control": "no-store"})
     return HTMLResponse(_SIGNIN_PAGE, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
