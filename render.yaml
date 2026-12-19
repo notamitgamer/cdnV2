@@ -10,6 +10,9 @@ services:
       - key: HF_TOKEN
         sync: false
 
+      - key: TRAP_ALLOW_IPS
+        sync: false
+
       - key: RAW_DOMAIN
         value: raw.cdn.amit.is-a.dev
 
