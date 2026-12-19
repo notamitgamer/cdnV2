@@ -133,7 +133,7 @@
 })();
 
 /* Login button (header and sidebar). Shows a spinner while we ask the server who is signed in, then a login icon
- * (goes to /signin) or a shield (owner: goes straight to /admin). Without JS it stays a plain link to /signin. */
+ * (or a shield for the owner). Both open /admin. Without JS it stays a plain link to /admin. */
 (function () {
   'use strict';
   var state = null; // null = not asked yet, then 'owner' | 'out'
@@ -145,7 +145,7 @@
       var el = els[i];
       var s = state === null ? (asking ? 'wait' : 'out') : state;
       el.setAttribute('data-state', s);
-      el.setAttribute('href', state === 'owner' ? '/admin' : '/signin');
+      el.setAttribute('href', '/admin');
       var label = state === 'owner' ? 'Open dashboard' : 'Sign in';
       el.setAttribute('aria-label', label); el.setAttribute('title', label);
     }

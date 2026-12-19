@@ -12,7 +12,7 @@
 
         <div class="site-header__tools">
             <a href="/find" class="icon-btn quick-action{{ ' is-active' if page == 'search' }}" aria-label="Find a file" title="Find"{{ ' aria-current="page"'|safe if page == 'search' }}>{{ icon('search', 18) }}</a>
-            <a href="/signin" class="icon-btn js-login" data-state="out" data-turbo="false" aria-label="Sign in" title="Sign in"><span class="l-wait">{{ icon('loader', 18) }}</span><span class="l-in">{{ icon('login', 18) }}</span><span class="l-own">{{ icon('shield', 18) }}</span></a>
+            <a href="/admin" class="icon-btn js-login" data-state="out" data-turbo="false" aria-label="Sign in" title="Sign in"><span class="l-wait">{{ icon('loader', 18) }}</span><span class="l-in">{{ icon('login', 18) }}</span><span class="l-own">{{ icon('shield', 18) }}</span></a>
             <a href="/new" class="icon-btn quick-action quick-action--primary{{ ' is-active' if page == 'upload' }}" aria-label="Upload" title="Upload"{{ ' aria-current="page"'|safe if page == 'upload' }}>{{ icon('upload', 18) }}</a>
         </div>
     </div>

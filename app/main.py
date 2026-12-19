@@ -44,22 +44,12 @@ from .gh_oidc import verify_actions_token
 from .shortener import shorten_url, get_destination_url
 from .upload_guard import get_client_ip, inspect_upload, is_video_upload
 from .stats import router as stats_router
-from .trap import router as trap_router, ban_left, banned_response
 from .admin import router as admin_router, record_upload, is_banned, is_owner, gh_check, gh_record
 
 app = FastAPI()
 app.include_router(thumbs_router)
 app.include_router(admin_router)
 app.include_router(stats_router)
-app.include_router(trap_router)
-
-
-@app.middleware("http")
-async def _trap_ban_gate(request: Request, call_next):
-    left = ban_left(request)
-    if left:
-        return banned_response(left)
-    return await call_next(request)
 templates = FastTemplates(directory="app/templates")
 
 STATIC_DIR = Path(__file__).parent / "static"
