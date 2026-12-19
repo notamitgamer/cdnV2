@@ -103,7 +103,7 @@ text-align:center;padding:24px;color:#ff5a67;font-size:22px}
 <button class="alt" id="bait">Owner temporary login</button>
 </main>
 <div id="flash"></div>
-<div id="ban"><div>You have been banned from the CDN for 1 minute.<small>You can't see or do anything here until it ends.</small></div></div>
+<div id="ban"><div>You have been banned from the CDN for 1 minute.<b id="t" style="display:block;font:600 56px/1.2 monospace;color:#f2f2f3;margin:14px 0 4px">1:00</b><small>Time left. You can't see or do anything here until it ends.</small></div></div>
 <script>
 document.getElementById('bait').addEventListener('click',function(){
   var b=this;if(b.dataset.done)return;b.dataset.done=1;
@@ -112,16 +112,26 @@ document.getElementById('bait').addEventListener('click',function(){
   setTimeout(function(){
     document.getElementById('flash').style.display='none';
     document.getElementById('ban').style.display='flex';
+    var end=Date.now()+60000,t=document.getElementById('t');
+    setInterval(function(){var n=Math.max(0,Math.ceil((end-Date.now())/1000));
+      t.textContent=Math.floor(n/60)+':'+('0'+n%60).slice(-2);if(n<=0)location.href='/'},250);
   },3000);
 });
 </script></body></html>"""
+
+_TIMER_JS = """function fmt(t){var m=Math.floor(t/60),x=t%60;return m+':'+(x<10?'0':'')+x}"""
 
 _BANNED_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Banned</title>
 <style>""" + _STYLE + """
 div{text-align:center;color:#ff5a67;font-size:22px}small{display:block;color:#9a9aa2;font-size:15px;margin-top:10px}
-</style></head><body><div>You have been banned from the CDN for 1 minute.
-<small>About <span id="s">__LEFT__</span> s left. You can't see or do anything here until it ends.</small></div>
-<script>var n=__LEFT__,e=document.getElementById('s');setInterval(function(){n--;if(n<=0)location.reload();else e.textContent=n},1000)</script>
+b{display:block;font:600 56px/1.2 'IBM Plex Mono',ui-monospace,monospace;color:#f2f2f3;margin:14px 0 4px}
+</style></head><body><div>You have been banned from the CDN.
+<b id="t">0:00</b>
+<small>Time left. You can't see or do anything here until it ends.</small></div>
+<script>""" + _TIMER_JS + """
+var end=Date.now()+__LEFT__*1000,e=document.getElementById('t');
+function tick(){var n=Math.max(0,Math.ceil((end-Date.now())/1000));e.textContent=fmt(n);if(n<=0)location.reload()}
+tick();setInterval(tick,250)</script>
 </body></html>"""
