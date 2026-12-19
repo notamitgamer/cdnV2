@@ -71,8 +71,12 @@ async def trap_trigger(request: Request):
 
 
 _STYLE = (
+    "@font-face{font-family:'Plex Sans';font-weight:400;font-display:swap;src:url(/static/fonts/plex-sans-400.woff2) format('woff2')}"
+    "@font-face{font-family:'Plex Sans';font-weight:600;font-display:swap;src:url(/static/fonts/plex-sans-600.woff2) format('woff2')}"
+    "@font-face{font-family:'Plex Sans';font-weight:700;font-display:swap;src:url(/static/fonts/plex-sans-700.woff2) format('woff2')}"
+    "@font-face{font-family:'Plex Mono';font-weight:600;font-display:swap;src:url(/static/fonts/plex-mono-600.woff2) format('woff2')}"
     "*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
-    "background:#0c0c0d;color:#f2f2f3;font:16px/1.55 'IBM Plex Sans',system-ui,sans-serif;padding:16px}"
+    "background:#0c0c0d;color:#f2f2f3;font:16px/1.55 'Plex Sans','Noto Sans',system-ui,sans-serif;padding:16px}"
 )
 
 _SIGNIN_PAGE = """<!DOCTYPE html>
@@ -103,7 +107,7 @@ text-align:center;padding:24px;color:#ff5a67;font-size:22px}
 <button class="alt" id="bait">Owner temporary login</button>
 </main>
 <div id="flash"></div>
-<div id="ban"><div>You have been banned from the CDN for 1 minute.<b id="t" style="display:block;font:600 56px/1.2 monospace;color:#f2f2f3;margin:14px 0 4px">1:00</b><small>Time left. You can't see or do anything here until it ends.</small></div></div>
+<div id="ban"><div>You have been banned from the CDN for 1 minute.<b id="t" style="display:block;font:600 56px/1.2 'Plex Mono',ui-monospace,monospace;color:#f2f2f3;margin:14px 0 4px">1:00</b><small>Time left. You can't see or do anything here until it ends.</small></div></div>
 <script>
 document.getElementById('bait').addEventListener('click',function(){
   var b=this;if(b.dataset.done)return;b.dataset.done=1;
@@ -126,7 +130,7 @@ _BANNED_PAGE = """<!DOCTYPE html>
 <meta name="robots" content="noindex"><title>Banned</title>
 <style>""" + _STYLE + """
 div{text-align:center;color:#ff5a67;font-size:22px}small{display:block;color:#9a9aa2;font-size:15px;margin-top:10px}
-b{display:block;font:600 56px/1.2 'IBM Plex Mono',ui-monospace,monospace;color:#f2f2f3;margin:14px 0 4px}
+b{display:block;font:600 56px/1.2 'Plex Mono',ui-monospace,monospace;color:#f2f2f3;margin:14px 0 4px}
 </style></head><body><div>You have been banned from the CDN.
 <b id="t">0:00</b>
 <small>Time left. You can't see or do anything here until it ends.</small></div>
