@@ -675,7 +675,6 @@ _SECTIONS = {"overview", "files", "uploads", "tokens", "bans", "accounts", "noti
 
 
 class NoticeBody(BaseModel):
-    on: bool
     text: str = ""
     link: str = ""
 
@@ -695,13 +694,11 @@ async def admin_notice(request: Request, body: NoticeBody):
     text, link = body.text.strip(), body.link.strip()
     if len(text) > 300:
         raise HTTPException(status_code=400, detail="Keep the notice under 300 characters.")
-    if body.on and not text:
-        raise HTTPException(status_code=400, detail="Write the notice text first.")
     local = link.startswith("/") and not link.startswith("//")
     if link and not (local or link.startswith("https://")):
         raise HTTPException(status_code=400, detail="The link must start with / or https://")
     # a new id makes the bar reappear for people who had closed the previous one
-    _state["notice"] = {"id": int(time.time() * 1000), "on": body.on, "text": text, "link": link}
+    _state["notice"] = {"id": int(time.time() * 1000), "on": bool(text), "text": text, "link": link}
     return await _mutate_and_save()
 
 
@@ -1106,7 +1103,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 <div class="tab" id="t-notice"><div style="display:flex;flex-direction:column;gap:10px;max-width:520px">
 <label class="fl">Announcement text<textarea id="ntext" rows="3" maxlength="300" style="font:14px var(--font);padding:8px 10px;background:var(--bg);color:var(--text);border:1px solid var(--border)"></textarea></label>
 <label class="fl">"Know more" link (optional)<input id="nlink" type="text" placeholder="/notice or https://..."></label>
-<label><input id="non" type="checkbox"> Show on every page</label>
+<p class="dim" style="margin:0;font-size:12px">Clear the text and save to remove the notice.</p>
 <div><button class="primary" onclick="saveNotice()">Save notice</button> <span id="nmsg" class="dim" role="status"></span></div></div></div>
 <div class="tab" id="t-server"><div id="sv"></div></div>
 </div></div></div>
@@ -1152,10 +1149,10 @@ document.getElementById('menu').addEventListener('click',()=>menu(!document.body
 document.addEventListener('click',e=>{if(!e.target.closest('#sidenav,#menu'))menu(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
 let NLOADED=false;
-function fillNotice(){if(NLOADED)return;api('/api/notice',undefined,true).then(n=>{NLOADED=true;document.getElementById('ntext').value=n.text;document.getElementById('nlink').value=n.link;document.getElementById('non').checked=n.on}).catch(()=>{})}
+function fillNotice(){if(NLOADED)return;api('/api/notice',undefined,true).then(n=>{NLOADED=true;document.getElementById('ntext').value=n.text;document.getElementById('nlink').value=n.link;if(!n.on)document.getElementById('ntext').value=''}).catch(()=>{})}
 async function saveNotice(){
   const m=document.getElementById('nmsg');m.textContent='';
-  try{await api('/api/admin/notice',{on:document.getElementById('non').checked,text:document.getElementById('ntext').value,link:document.getElementById('nlink').value});m.textContent='Saved';try{localStorage.removeItem('notice-dismissed')}catch(e){}window.dispatchEvent(new Event('notice-changed'))}
+  try{await api('/api/admin/notice',{text:document.getElementById('ntext').value,link:document.getElementById('nlink').value});m.textContent=document.getElementById('ntext').value.trim()?'Saved':'Notice removed';try{localStorage.removeItem('notice-dismissed')}catch(e){}window.dispatchEvent(new Event('notice-changed'))}
   catch(err){ask(err.message,{info:true})}
 }
 function tabFromPath(){const m=location.pathname.replace(/\\/+$/,'').split('/')[2];return TABS.includes(m)?m:'overview'}
