@@ -1166,7 +1166,7 @@ html[data-pane="off"] .pane__foot-row .pane__login { margin-left: 0; }
     html[data-pane="off"] .pane__actions .btn > span:last-child, html[data-pane="off"] .pane-foot-link > span:last-child { opacity: 0; }
     html[data-pane="off"] .pane__body, html[data-pane="off"] .pane-foot-legal { opacity: 0; visibility: hidden; }
     html[data-pane="off"] .pane-foot-legal { width: 0; height: 0; overflow: hidden; }
-    html[data-pane="off"] .pane__foot-row { justify-content: flex-start; padding-left: 0.375rem; }
+    html[data-pane="off"] .pane__foot-row { justify-content: center; padding: 0; }
     html[data-pane="off"] .sel-bar { left: var(--rail-w); }
 }
 
