@@ -1,4 +1,4 @@
-"""Public status page data, read from UptimeRobot with a read-only API key that never leaves the server."""
+"""Public status page data, read from UptimeRobot with a read-only API key."""
 import asyncio
 import os
 import time
@@ -7,7 +7,10 @@ import httpx
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-API_KEY = os.getenv("UPTIMEROBOT_API_KEY", "")
+# Committed on purpose: this is a READ-ONLY UptimeRobot key ("ur" prefix). It cannot create, change or delete
+# anything, but anyone holding it can list this account's monitors (including their URLs).
+# Self-hosters: set UPTIMEROBOT_API_KEY to your own read-only key. Never put a main key here.
+API_KEY = os.getenv("UPTIMEROBOT_API_KEY") or "ur3060157-b73391d3c9aba1d55420b2ec"
 CACHE_SECONDS = 60
 _STATES = {0: "paused", 1: "pending", 2: "up", 8: "degraded", 9: "down"}
 _cache = {"t": 0.0, "data": None}
