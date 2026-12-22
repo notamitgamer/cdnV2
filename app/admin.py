@@ -172,7 +172,7 @@ def friends_required() -> bool:
 
 
 # -------------------------------------------------------------- upload tokens
-# A token is 256 random URL-safe characters, shown once when created. Only its SHA-256 is stored, so a leaked
+# A token is "amitcdn_" + 64 random URL-safe characters, shown once when created. Only its SHA-256 is stored, so a leaked
 # state blob does not leak working tokens. Holders sign in once (cookie, up to 30 days) or send it as a Bearer header.
 
 FRIEND_COOKIE = "cdn_friend"
@@ -782,7 +782,7 @@ async def admin_token_create(request: Request, body: TokenCreateBody):
         raise HTTPException(status_code=400, detail="Days must be 0 (never expires) to 3650.")
     if not 1 <= body.devices <= 100:
         raise HTTPException(status_code=400, detail="Devices must be between 1 and 100.")
-    raw = secrets.token_urlsafe(192)  # 256 characters
+    raw = "amitcdn_" + secrets.token_urlsafe(48)  # prefix + 64 random characters
     tid = uuid.uuid4().hex[:TOKEN_ID_LEN]
     now = int(time.time())
     _state["tokens"][tid] = {"name": name, "hash": _hash_token(raw), "created": now,

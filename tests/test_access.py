@@ -74,7 +74,8 @@ check(owner.post("/api/admin/files/mkdir", json={"path": "zzz"}, headers=EVIL).s
 # --- upload tokens -------------------------------------------------------------------------------
 H = HOME
 r = owner.post("/api/admin/token/create", json={"name": "alice", "days": 30}, headers=H)  # one device by default
-check(r.status_code == 200 and len(r.json()["token"]) == 256, "token is 256 characters")
+t = r.json()["token"]
+check(r.status_code == 200 and t.startswith("amitcdn_") and len(t) == 72, "token is amitcdn_ + 64 characters")
 raw, tid = r.json()["token"], r.json()["id"]
 check(raw not in json.dumps(admin._state), "only a hash of the token is stored")
 state = owner.get("/api/admin/state").json()
