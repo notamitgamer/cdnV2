@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% set page_title = 'Status' %}
+{% set page_description = "Live status of the CDN and related services." %}
+{% block page_class %}prose{% endblock %}
+
+{% block content %}
+  <h1>Status</h1>
+  <p id="status-summary" role="status">Loading...</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Service</th><th>State</th><th>24 h</th><th>7 d</th><th>30 d</th></tr></thead>
+    <tbody id="status-rows"></tbody>
+  </table></div>
+  <script>
+  (function () {
+    var sum = document.getElementById('status-summary'), rows = document.getElementById('status-rows');
+    function load() {
+      if (!rows.isConnected) return;
+      fetch('/api/status', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+        if (!j.configured) { sum.textContent = 'Monitoring is not set up yet.'; return; }
+        var bad = j.monitors.filter(function (m) { return m.state === 'down' || m.state === 'degraded'; }).length;
+        sum.textContent = bad ? bad + ' service' + (bad > 1 ? 's have' : ' has') + ' a problem.' : 'All monitored services are up.';
+        rows.textContent = '';
+        j.monitors.forEach(function (m) {
+          var tr = rows.insertRow();
+          [m.name, m.state.toUpperCase()].concat([0, 1, 2].map(function (i) { return m.uptime[i] ? Number(m.uptime[i]).toFixed(2) + '%' : '-'; }))
+            .forEach(function (v) { tr.insertCell().textContent = v; });
+        });
+        setTimeout(load, 60000);
+      }).catch(function () { sum.textContent = 'Status is unavailable right now.'; setTimeout(load, 60000); });
+    }
+    load();
+  })();
+  </script>
+{% endblock %}

@@ -31,3 +31,7 @@ services:
 
       - key: GITHUB_CLIENT_SECRET
         sync: false
+
+      # Public /status page: an UptimeRobot read-only API key.
+      - key: UPTIMEROBOT_API_KEY
+        sync: false

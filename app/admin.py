@@ -49,7 +49,8 @@ STATE_PATH = "_admin/state.enc"
 MAX_LOG_ROWS = 2000
 SAVE_INTERVAL = 30
 
-_state: dict = {"log": [], "bans": {}, "gh": {}, "tokens": {}}
+_DEFAULT_NOTICE = {"id": 1, "on": True, "text": "Uploads are limited to token holders because of misuse.", "link": "/notice"}
+_state: dict = {"log": [], "bans": {}, "gh": {}, "tokens": {}, "notice": dict(_DEFAULT_NOTICE)}
 _loaded = False
 _retry_at = 0.0
 _load_error = ""
@@ -109,6 +110,7 @@ async def ensure_loaded() -> bool:
         _state["bans"] = {**saved.get("bans", {}), **_state["bans"]}
         _state["gh"] = {**saved.get("gh", {}), **_state["gh"]}
         _state["tokens"] = {**saved.get("tokens", {}), **_state["tokens"]}
+        _state["notice"] = saved.get("notice", _state["notice"])
         _loaded, _load_error, _retry_at = True, "", 0.0
         if _loop_task is None:
             _loop_task = asyncio.create_task(_save_loop())
@@ -669,7 +671,38 @@ async def admin_page(request: Request):
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
-_SECTIONS = {"overview", "files", "uploads", "tokens", "bans", "accounts", "server"}
+_SECTIONS = {"overview", "files", "uploads", "tokens", "bans", "accounts", "notice", "server"}
+
+
+class NoticeBody(BaseModel):
+    on: bool
+    text: str = ""
+    link: str = ""
+
+
+@router.get("/api/notice")
+async def public_notice():
+    if enabled():
+        await ensure_loaded()
+    return JSONResponse(_state["notice"], headers={"Cache-Control": "no-store"})
+
+
+@router.post("/api/admin/notice")
+async def admin_notice(request: Request, body: NoticeBody):
+    _require_admin(request)
+    if not await ensure_loaded():
+        raise HTTPException(status_code=503, detail=_load_error)
+    text, link = body.text.strip(), body.link.strip()
+    if len(text) > 300:
+        raise HTTPException(status_code=400, detail="Keep the notice under 300 characters.")
+    if body.on and not text:
+        raise HTTPException(status_code=400, detail="Write the notice text first.")
+    local = link.startswith("/") and not link.startswith("//")
+    if link and not (local or link.startswith("https://")):
+        raise HTTPException(status_code=400, detail="The link must start with / or https://")
+    # a new id makes the bar reappear for people who had closed the previous one
+    _state["notice"] = {"id": int(time.time() * 1000), "on": body.on, "text": text, "link": link}
+    return await _mutate_and_save()
 
 
 @router.get("/admin/{section}", response_class=HTMLResponse)
@@ -998,6 +1031,15 @@ dialog img,dialog video{max-width:100%;max-height:75vh}dialog iframe{width:80vw;
 button.loading{opacity:.7;pointer-events:none}button.loading::after{content:'';display:inline-block;width:10px;height:10px;margin-left:8px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
 #fmsg progress{display:block;width:100%;height:6px;margin:4px 0 8px;accent-color:var(--accent)}
 /* dashboard skin */
+#site-notice{margin:-14px -14px 12px}@media(max-width:720px){#site-notice{margin:-10px -10px 10px}}
+@media(max-width:720px){
+  html #app .side{display:flex;flex-direction:column;flex-wrap:nowrap;position:fixed;top:0;bottom:0;left:0;width:230px;max-width:80vw;z-index:70;margin:0;padding:14px 0;background:var(--surface);border:0;border-right:1px solid var(--border);overflow-y:auto;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
+  html body.menu-open #app .side{transform:none;visibility:visible;box-shadow:0 0 0 100vmax var(--scrim)}
+  html #app .side button{flex:none;width:100%;text-align:left;font-size:13px;padding:13px 18px;border:0;border-left:2px solid transparent}
+  html #app .side button.on{border-left-color:var(--accent)}
+  html body #menu{display:block!important}
+  html:not(.in) body:has(#app[style*="none"]) #menu{display:none!important}
+}
 .bar{border-bottom:1px solid var(--border);padding-bottom:12px}
 h1,h2,th,.tile span,.side button,.jump-bar a{font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em}
 h1{font-size:14px}h2,th{font-size:11px;font-weight:400}
@@ -1039,14 +1081,15 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .cards td.name{padding:10px 12px;background:var(--surface-2);font-weight:600}.cards td.act{padding:8px 12px}
 .cards td.empty{padding:14px 12px}}
 </style></head><body>
-<header class="bar"><a class="home" href="/" aria-label="Back to the CDN homepage" title="Back to homepage"><img src="/static/icons/logo.svg" alt="" width="28" height="28"><h1>CDN admin</h1></a><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
+<header class="bar"><button id="menu" aria-label="Menu" aria-controls="sidenav" aria-expanded="false" style="display:none">&#9776;</button><a class="home" href="/" aria-label="Back to the CDN homepage" title="Back to homepage"><img src="/static/icons/logo.svg" alt="" width="28" height="28"><h1>CDN admin</h1></a><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
+<script src="/static/notice.js" defer></script>
 <div id="busy" role="progressbar" aria-label="Working"></div>
 <div id="boot" role="status" aria-label="Loading"></div>
 <div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p class="sub">Manage files, uploads and access.</p><div class="onlyowner" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><b>Owner only</b>This page is private. Only the site owner can sign in, and every other account, including other GitHub users, is refused. Have an upload token? Use it on the <a href="/new">Upload page</a>, not here.</div></div><button class="primary" id="ghbtn" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <footer id="loginfoot"><div class="art"><script src="https://raw.cdn.amit.is-a.dev/assets/signature.js" data-color="var(--muted)"></script></div><nav aria-label="Footer"><a href="/documentation">Docs</a><a href="/new">Upload</a><a href="/history">History</a><a href="/stats">Stats</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://github.com/notamitgamer/cdnV2">GitHub</a></nav><p>&copy; 2026 <a href="https://github.com/notamitgamer">notamitgamer</a> &middot; <a href="https://github.com/notamitgamer/cdnV2/blob/main/LICENSE">MIT License</a><br>nothing here is a permanent fixture.__COMMIT__</p></footer>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
-<div class="shell"><nav class="side" id="sidenav"><button data-tab="overview">Overview</button><button data-tab="files">Files</button><button data-tab="uploads">Uploads</button><button data-tab="tokens">Tokens</button><button data-tab="bans">Bans</button><button data-tab="accounts">Accounts</button><button data-tab="server">Server</button></nav>
+<div class="shell"><nav class="side" id="sidenav"><button data-tab="overview">Overview</button><button data-tab="files">Files</button><button data-tab="uploads">Uploads</button><button data-tab="tokens">Tokens</button><button data-tab="bans">Bans</button><button data-tab="accounts">Accounts</button><button data-tab="notice">Notice</button><button data-tab="server">Server</button></nav>
 <div class="main"><div class="tab" id="t-overview"><div id="ov"></div></div>
 <div class="tab" id="t-files"><div id="fbar"><div id="crumbs"></div><label class="dim"><input id="keep" type="checkbox" checked style="width:auto"> keep names</label>
 <span id="selbar" hidden><b id="seln"></b> <button data-f="msel">Move</button> <button class="red" data-f="dsel">Delete</button> <button data-f="csel">Clear</button></span><button data-f="all">Select all</button><button data-f="new">New folder</button><button data-f="up" class="primary">Upload</button><button data-f="view">Grid / list</button><input id="pick" type="file" multiple hidden></div>
@@ -1060,6 +1103,11 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 <div class="tab" id="t-tokens"><div id="tk"></div></div>
 <div class="tab" id="t-bans"><div id="bn"></div></div>
 <div class="tab" id="t-accounts"><div id="ac"></div></div>
+<div class="tab" id="t-notice"><div style="display:flex;flex-direction:column;gap:10px;max-width:520px">
+<label class="fl">Announcement text<textarea id="ntext" rows="3" maxlength="300" style="font:14px var(--font);padding:8px 10px;background:var(--bg);color:var(--text);border:1px solid var(--border)"></textarea></label>
+<label class="fl">"Know more" link (optional)<input id="nlink" type="text" placeholder="/notice or https://..."></label>
+<label><input id="non" type="checkbox"> Show on every page</label>
+<div><button class="primary" onclick="saveNotice()">Save notice</button> <span id="nmsg" class="dim" role="status"></span></div></div></div>
 <div class="tab" id="t-server"><div id="sv"></div></div>
 </div></div></div>
 <script>
@@ -1098,7 +1146,18 @@ async function api(p,body,quiet){
 }
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
-const TABS=['overview','files','uploads','tokens','bans','accounts','server'];
+const TABS=['overview','files','uploads','tokens','bans','accounts','notice','server'];
+function menu(open){document.body.classList.toggle('menu-open',open);document.getElementById('menu').setAttribute('aria-expanded',open)}
+document.getElementById('menu').addEventListener('click',()=>menu(!document.body.classList.contains('menu-open')));
+document.addEventListener('click',e=>{if(!e.target.closest('#sidenav,#menu'))menu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
+let NLOADED=false;
+function fillNotice(){if(NLOADED)return;api('/api/notice',undefined,true).then(n=>{NLOADED=true;document.getElementById('ntext').value=n.text;document.getElementById('nlink').value=n.link;document.getElementById('non').checked=n.on}).catch(()=>{})}
+async function saveNotice(){
+  const m=document.getElementById('nmsg');m.textContent='';
+  try{await api('/api/admin/notice',{on:document.getElementById('non').checked,text:document.getElementById('ntext').value,link:document.getElementById('nlink').value});m.textContent='Saved';try{localStorage.removeItem('notice-dismissed')}catch(e){}window.dispatchEvent(new Event('notice-changed'))}
+  catch(err){ask(err.message,{info:true})}
+}
 function tabFromPath(){const m=location.pathname.replace(/\\/+$/,'').split('/')[2];return TABS.includes(m)?m:'overview'}
 function showTab(name,push){
   if(!TABS.includes(name))name='overview';
@@ -1108,6 +1167,7 @@ function showTab(name,push){
   if(push&&location.pathname!==url)history.pushState({tab:name},'',url);
   document.title='CDN admin - '+name[0].toUpperCase()+name.slice(1);
   if(push)window.scrollTo(0,0);
+  menu(false);if(name==='notice')fillNotice();
 }
 window.addEventListener('popstate',()=>showTab(tabFromPath(),false));
 showTab(tabFromPath(),false);

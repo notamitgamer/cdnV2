@@ -42,6 +42,7 @@ from .storage import (
 )
 from .gh_oidc import verify_actions_token
 from .shortener import shorten_url, get_destination_url
+from .status import router as status_router
 from .upload_guard import get_client_ip, inspect_upload, is_video_upload
 from .stats import router as stats_router
 from .admin import router as admin_router, record_upload, is_banned, is_owner, gh_check, gh_record
@@ -49,18 +50,19 @@ from .admin import router as admin_router, record_upload, is_banned, is_owner, g
 app = FastAPI()
 app.include_router(thumbs_router)
 app.include_router(admin_router)
+app.include_router(status_router)
 app.include_router(stats_router)
 templates = FastTemplates(directory="app/templates")
 
 STATIC_DIR = Path(__file__).parent / "static"
 _NO_STORE_FILES = {"manifest.json", "sw.js"}
-_REVALIDATE_FILES = {"prefetch.js", "fasttree.js", "pane.js", "listing.js", "videoguard.js", "owner.js", "app.css", "app.js"}
+_REVALIDATE_FILES = {"prefetch.js", "fasttree.js", "pane.js", "listing.js", "videoguard.js", "owner.js", "notice.js", "app.css", "app.js"}
 
 
 def _asset_version() -> str:
     """Short content hash of the UI's own stylesheet and scripts, used as ?v= so a deploy is never paired with stale files."""
     h = hashlib.sha1()
-    for name in ("app.css", "app.js", "pane.js", "listing.js", "videoguard.js", "owner.js"):
+    for name in ("app.css", "app.js", "pane.js", "listing.js", "videoguard.js", "owner.js", "notice.js"):
         try:
             h.update((STATIC_DIR / name).read_bytes())
         except OSError:
@@ -1257,6 +1259,10 @@ async def serve(request: Request, path: str):
             "privacy.html",
             ctx,
         )
+
+    if clean_path == "status":
+        ctx = await render_context({"page": "status"})
+        return templates.TemplateResponse(request, "status.html", ctx)
 
     if clean_path == "notice":
         ctx = await render_context({"page": "notice"})
