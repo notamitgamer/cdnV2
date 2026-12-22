@@ -990,6 +990,13 @@ details.box .content{margin-top:6px}
 dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--r);max-width:min(900px,94vw)}
 dialog img,dialog video{max-width:100%;max-height:75vh}dialog iframe{width:80vw;max-width:860px;height:75vh;border:0;background:#fff}
 @media(max-width:720px){#fm:not(.grid) .f{flex-wrap:wrap}#fm:not(.grid) .a{width:100%}.shell{display:block}.side{flex-direction:row;width:auto;position:static;margin-bottom:10px}.jump-bar{display:none}}
+/* busy indicators */
+.fl{display:flex;flex-direction:column;gap:4px;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+#busy{display:none;position:fixed;top:0;left:0;right:0;height:3px;z-index:50;overflow:hidden;background:var(--surface-2)}#busy.on{display:block}
+#busy::after{content:'';position:absolute;top:0;bottom:0;width:40%;background:var(--accent);animation:slide 1s ease-in-out infinite}
+@keyframes slide{from{left:-40%}to{left:100%}}
+button.loading{opacity:.7;pointer-events:none}button.loading::after{content:'';display:inline-block;width:10px;height:10px;margin-left:8px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+#fmsg progress{display:block;width:100%;height:6px;margin:4px 0 8px;accent-color:var(--accent)}
 /* dashboard skin */
 .bar{border-bottom:1px solid var(--border);padding-bottom:12px}
 h1,h2,th,.tile span,.side button,.jump-bar a{font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em}
@@ -1033,6 +1040,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 .cards td.empty{padding:14px 12px}}
 </style></head><body>
 <header class="bar"><a class="home" href="/" aria-label="Back to the CDN homepage" title="Back to homepage"><img src="/static/icons/logo.svg" alt="" width="28" height="28"><h1>CDN admin</h1></a><div class="links" id="nav" style="display:none"><a href="/stats">Stats</a><button onclick="logout()">Log out</button></div></header>
+<div id="busy" role="progressbar" aria-label="Working"></div>
 <div id="boot" role="status" aria-label="Loading"></div>
 <div id="login"><img src="/static/icons/logo.svg" alt=""><h2>Sign in</h2><p class="sub">Manage files, uploads and access.</p><div class="onlyowner" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><b>Owner only</b>This page is private. Only the site owner can sign in, and every other account, including other GitHub users, is refused. Have an upload token? Use it on the <a href="/new">Upload page</a>, not here.</div></div><button class="primary" id="ghbtn" onclick="location.href='/api/admin/github/login'">Sign in with GitHub</button><span id="lerr" class="bad" role="alert"></span></div>
 <footer id="loginfoot"><div class="art"><script src="https://raw.cdn.amit.is-a.dev/assets/signature.js" data-color="var(--muted)"></script></div><nav aria-label="Footer"><a href="/documentation">Docs</a><a href="/new">Upload</a><a href="/history">History</a><a href="/stats">Stats</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://github.com/notamitgamer/cdnV2">GitHub</a></nav><p>&copy; 2026 <a href="https://github.com/notamitgamer">notamitgamer</a> &middot; <a href="https://github.com/notamitgamer/cdnV2/blob/main/LICENSE">MIT License</a><br>nothing here is a permanent fixture.__COMMIT__</p></footer>
@@ -1073,10 +1081,20 @@ const fmt=t=>new Date(t*1000).toLocaleString([],{dateStyle:'short',timeStyle:'sh
 const sz=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
 let timer=null,Q='',qt=null;
 {const e=new URLSearchParams(location.search).get('e');if(e){document.getElementById('lerr').textContent=e;history.replaceState(null,'','/admin')}}
-async function api(p,body){
+// Every request except the 20s background refresh shows the top bar and spins the button that started it.
+let PENDING=0,CLICKED=null;
+document.addEventListener('click',e=>{const b=e.target.closest('button');CLICKED=b;setTimeout(()=>{if(CLICKED===b)CLICKED=null},0)},true);
+function busy(){
+  const b=CLICKED;PENDING++;document.getElementById('busy').classList.add('on');if(b)b.classList.add('loading');
+  return()=>{if(!--PENDING)document.getElementById('busy').classList.remove('on');if(b)b.classList.remove('loading')};
+}
+async function api(p,body,quiet){
+  const done=quiet?null:busy();
+  try{
   const r=await fetch(p,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
   if(r.status===401||r.status===429){throw new Error((await r.json()).detail)}
   const j=await r.json();if(!r.ok)throw new Error(j.detail||r.status);return j;
+  }finally{if(done)done()}
 }
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
@@ -1144,7 +1162,13 @@ async function send(list){
   for(const f of list){
     $('fmsg').textContent=`Uploading ${++n}/${list.length}: ${f.name}`;
     const d=new FormData();d.append('file',f);d.append('folder',FP);d.append('keep_name',$('keep').checked);
-    try{const r=await fetch('/api/admin/files/upload',{method:'POST',body:d});if(!r.ok)errs.push((await r.json()).detail)}catch(e){errs.push(e.message)}
+    const label=$('fmsg').textContent,done=busy();
+    try{await new Promise((ok,fail)=>{
+      const x=new XMLHttpRequest();x.open('POST','/api/admin/files/upload');
+      x.upload.onprogress=ev=>{if(!ev.lengthComputable)return;const pc=Math.round(ev.loaded/ev.total*100);$('fmsg').innerHTML=esc(label)+(pc<100?' - '+pc+'%<progress max="100" value="'+pc+'"></progress>':' - saving...<progress></progress>')};
+      x.onload=()=>{if(x.status<300)return ok();let m='Upload failed ('+x.status+')';try{m=JSON.parse(x.responseText).detail||m}catch(e){}fail(new Error(m))};
+      x.onerror=()=>fail(new Error('Network error'));x.send(d);
+    })}catch(e){errs.push(f.name+': '+e.message)}finally{done()}
   }
   await files();if(errs.length)ask(errs.join('\\n'),{info:true});
 }
@@ -1177,12 +1201,12 @@ document.addEventListener('click',async e=>{
 });
 $('pick').addEventListener('change',e=>{send([...e.target.files]).then(()=>e.target.value='')});
 for(const ev of ['dragover','dragleave','drop'])$('fm').addEventListener(ev,e=>{e.preventDefault();$('fm').classList.toggle('drag',ev==='dragover');if(ev==='drop')send([...e.dataTransfer.files])});
-async function load(first){
+async function load(first,quiet){
   try{
-    const s=await api('/api/admin/state?q='+encodeURIComponent(Q));
+    const s=await api('/api/admin/state?q='+encodeURIComponent(Q),undefined,quiet);
     document.getElementById('boot').style.display='none';
     document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';document.getElementById('nav').style.display='flex';
-    render(s);if(first)files();if(!timer)timer=setInterval(load,20000);
+    render(s);if(first)files();if(!timer)timer=setInterval(()=>load(false,true),20000);
   }catch(e){
     if(first){document.getElementById('lerr').textContent=e.message}
     if(timer){clearInterval(timer);timer=null}
@@ -1244,14 +1268,14 @@ function render(s){
 
   const nowS=s.now;
   t+=`<details id="tokens" class="box" open><summary>Upload tokens (${nfr})</summary><div class="content"><p class="dim" style="margin:2px 0 8px">Give a friend a token and they paste it on the Upload page to upload to <b>uploads</b> and <b>third-party</b>. They stay signed in until the token expires, on as many devices as you allow (default 1). Nobody else can upload. You, signed in, can upload anywhere.</p>`;
-  if(NEWTOK)t+=`<div class="banner" style="background:var(--surface-2);border-color:var(--border-strong)"><b>Token for ${esc(NEWTOK.name)}</b> - copy it now, it is never shown again.<textarea id="tnewv" readonly rows="4" class="mono" style="width:100%;margin:6px 0;box-sizing:border-box">${esc(NEWTOK.token)}</textarea><button class="primary" id="tcopy" onclick="copyTok()">Copy token</button> <button onclick="doneTok()">Done</button></div>`;
-  t+='<div class="table-wrap"><table><tr><th>Name</th><th>Created</th><th>Expires</th><th>Last used</th><th>Devices</th><th>Uploads</th><th></th></tr>';
+  if(NEWTOK)t+=`<div class="banner" style="background:var(--surface-2);border-color:var(--border-strong)"><b>Token for ${esc(NEWTOK.name)}</b> - copy it now, it is never shown again.<textarea id="tnewv" readonly rows="3" class="mono" style="display:block;width:100%;margin:6px 0;box-sizing:border-box;word-break:break-all;overflow-wrap:anywhere;field-sizing:content;resize:none;padding:8px 10px;background:var(--bg);color:var(--text);border:1px solid var(--border)">${esc(NEWTOK.token)}</textarea><button class="primary" id="tcopy" onclick="copyTok()">Copy token</button> <button onclick="doneTok()">Done</button></div>`;
+  t+='<div class="table-wrap cards"><table><tr><th>Name</th><th>Created</th><th>Expires</th><th>Last used</th><th>Devices</th><th>Uploads</th><th></th></tr>';
   for(const [id,k] of toks){
     const exp=k.exp===0?'<span class="dim">never</span>':k.exp<nowS?'<span class="badge bad">EXPIRED</span>':fmt(k.exp);
-    t+=`<tr><td class="name">${esc(k.name)}</td><td>${fmt(k.created)}</td><td>${exp}</td><td>${k.last?fmt(k.last):'<span class="dim">never</span>'}</td><td>${k.ndev}/${k.max_devices}</td><td>${nf(k.uses||0)}</td><td class="act">${btn('Reset devices','','/api/admin/token/reset',{id},'Sign out every device using the token for '+k.name+'? They can sign in again, up to the device limit.')} ${btn('Revoke','red','/api/admin/token/revoke',{id},'Delete the token for '+k.name+'? It stops working immediately.')}</td></tr>`;
+    t+=`<tr><td class="name">${esc(k.name)}</td><td data-l="Created">${fmt(k.created)}</td><td data-l="Expires">${exp}</td><td data-l="Last used">${k.last?fmt(k.last):'<span class="dim">never</span>'}</td><td data-l="Devices">${k.ndev}/${k.max_devices}</td><td data-l="Uploads">${nf(k.uses||0)}</td><td class="act">${btn('Reset devices','','/api/admin/token/reset',{id},'Sign out every device using the token for '+k.name+'? They can sign in again, up to the device limit.')} ${btn('Revoke','red','/api/admin/token/revoke',{id},'Delete the token for '+k.name+'? It stops working immediately.')}</td></tr>`;
   }
   if(!nfr)t+=empty(7,'No tokens yet.');
-  t+=`</table></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input id="tname" type="text" placeholder="Name (who is it for)" aria-label="Token name" maxlength="50" style="flex:2;min-width:10rem"><select id="tdays" aria-label="Expires" onchange="tdaysChange()"><option value="1">1 day</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="0">No expiry</option><option value="c">Custom days...</option></select><input id="tcustom" type="number" min="1" max="3650" placeholder="days" aria-label="Custom days" style="display:none;width:6rem"><input id="tdev" type="number" min="1" max="100" value="1" aria-label="Devices allowed" title="Devices allowed" style="width:5rem"><button class="primary" onclick="createToken()">Create token</button></div></div></details>`;
+  t+=`</table></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><label class="fl" style="flex:2;min-width:10rem">Name<input id="tname" type="text" placeholder="Name (who is it for)" aria-label="Token name" maxlength="50"></label><label class="fl">Expires<select id="tdays" aria-label="Expires" onchange="tdaysChange()"><option value="1">1 day</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="0">No expiry</option><option value="c">Custom days...</option></select></label><input id="tcustom" type="number" min="1" max="3650" placeholder="days" aria-label="Custom days" style="display:none;width:6rem"><label class="fl">Device limit<input id="tdev" type="number" min="1" max="100" value="1" aria-label="Devices allowed" title="Devices allowed" style="width:6rem"></label><button class="primary" style="align-self:flex-end;min-height:40px" onclick="createToken()">Create token</button></div></div></details>`;
 
   const tkHtml=t;t='';
   t+=`<details id="bans" class="box" open><summary>Banned IPs (${nb})</summary><div class="content"><div class="table-wrap"><table><tr><th>IP</th><th>Since</th><th>Note</th><th></th></tr>`;
