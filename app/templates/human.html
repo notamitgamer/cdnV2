@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% set page_title = 'Quick check' %}
+{% set page_description = "Confirm you're human to download." %}
+
+{% block head_extra %}
+    <meta name="turbo-visit-control" content="reload">
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <style>
+        html body { padding: 0; }
+        html body .page, html body .site-footer { margin-left: auto; margin-right: auto; padding-left: 1.25rem; padding-right: 1.25rem; }
+        #site-notice { display: none !important; }
+        .human { max-width: 26rem; margin: 0 auto; padding: 4rem 0 3rem; }
+        .human__label { margin: 0 0 .75rem; font: 400 var(--fs-xs) var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+        .human h1 { margin: 0 0 .5rem; font-size: 1.6rem; }
+        .human__file { margin: 0 0 1.5rem; font-family: var(--mono); font-size: var(--fs-sm); color: var(--accent); overflow-wrap: anywhere; }
+        .human p.human__text { color: var(--muted); margin: 0 0 1.5rem; }
+        .human__widget { min-height: 65px; margin-bottom: 1.5rem; }
+    </style>
+{% endblock %}
+
+{% block chrome %}{% endblock %}
+
+{% block content %}
+  <section class="human">
+    <p class="human__label">Download as .zip</p>
+    <h1>Confirm you're human</h1>
+    <p class="human__file">{{ name }}</p>
+    <p class="human__text">This keeps bots from using up the CDN's bandwidth. Your download starts as soon as the check passes.</p>
+    <form id="human-form" method="post" action="/human" data-turbo="false">
+      <input type="hidden" name="next" value="{{ target }}">
+      <div class="human__widget cf-turnstile" data-theme="dark" data-size="flexible" data-sitekey="{{ site_key }}" data-callback="humanDone"></div>
+    </form>
+    <a href="{{ back }}" data-turbo="false">&larr; Back to folder</a>
+  </section>
+  <script>function humanDone() { document.getElementById('human-form').submit(); }</script>
+{% endblock %}

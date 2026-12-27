@@ -70,9 +70,11 @@
 </head>
 <body data-page="{{ page }}" data-raw-base="{{ raw_base_url }}">
     <a class="skip-link" href="#main">Skip to content</a>
+    {% block chrome %}
     {% include "_sidebar.html" %}
     {% include "_navbar.html" %}
     {% include "_breadcrumb.html" %}
+    {% endblock %}
 
     <main id="main" class="page {% block page_class %}{% endblock %}" tabindex="-1">
         {% block content %}{% endblock %}

@@ -5,16 +5,15 @@ TURNSTILE_SECRET_KEY are both set; the rate limits always apply. Counters live i
 """
 import hashlib
 import hmac
-import html
 import os
 import re
 import time
 from collections import deque
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from .admin import is_owner
 from .upload_guard import get_client_ip
@@ -71,17 +70,23 @@ def _is_zip_path(path: str) -> bool:
     return path.startswith(("/api/pack/", "/api/pack-batch/"))
 
 
-def _challenge(target: str, status: int = 403) -> HTMLResponse:
-    page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quick check</title>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#121213;color:#eee;font:15px system-ui">
-<form method="post" action="/human" style="text-align:center">
-<p>Confirm you're human to download this ZIP.</p>
-<input type="hidden" name="next" value="{html.escape(target)}">
-<div class="cf-turnstile" data-theme="dark" data-sitekey="{html.escape(SITE_KEY)}" data-callback="done"></div>
-</form><script>function done(){{document.forms[0].submit()}}</script>"""
-    return HTMLResponse(page, status_code=status, headers={"Cache-Control": "no-store"})
+def _challenge(request: Request, target: str, status: int = 403):
+    from .main import CDN_BASE_URL, RAW_BASE_URL, templates  # main imports this module
+
+    path = unquote(target).strip("/")
+    if path.startswith("api/pack-batch/"):
+        batch = path.removeprefix("api/pack-batch/")
+        name, back = f"batch-{batch}.zip", f"/pack/{quote(batch)}"
+    else:
+        folder = path.removeprefix("api/pack").strip("/")
+        name = (folder.rsplit("/", 1)[-1] or "everything") + ".zip"
+        back = f"/{quote(folder)}"
+    response = templates.TemplateResponse(request, "human.html", {
+        "page": "human", "target": target, "name": name, "back": back, "site_key": SITE_KEY,
+        "cdn_base_url": CDN_BASE_URL, "raw_base_url": RAW_BASE_URL,
+    }, status_code=status)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.post("/human")
@@ -97,7 +102,7 @@ async def human(request: Request, next: str = Form(...), token: str = Form("", a
     except (httpx.HTTPError, ValueError):
         ok = False
     if not ok:
-        return _challenge(next)
+        return _challenge(request, next)
     expires = str(int(time.time()) + PASS_SECONDS)
     response = RedirectResponse(next, status_code=303)
     response.set_cookie(PASS_COOKIE, f"{expires}.{_sign(ip, expires)}", max_age=PASS_SECONDS,
@@ -130,7 +135,7 @@ async def protect_downloads(request: Request, call_next):
     zips = _window(_zips, ip, 3600)
     if is_zip:
         if SITE_KEY and SECRET_KEY and not _has_pass(request, ip):
-            return _challenge(quote(path))
+            return _challenge(request, quote(path))
         if len(zips) >= ZIPS_PER_HOUR:
             return _too_many("Too many ZIP downloads. Try again later.", 3600)
 
