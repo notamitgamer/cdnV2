@@ -15,6 +15,7 @@
         .human__file { margin: 0 0 1.5rem; font-family: var(--mono); font-size: var(--fs-sm); color: var(--accent); overflow-wrap: anywhere; }
         .human p.human__text { color: var(--muted); margin: 0 0 1.5rem; }
         .human__widget { min-height: 65px; margin-bottom: 1.5rem; }
+        .human__back { display: inline-flex; align-items: center; gap: .4rem; }
     </style>
 {% endblock %}
 
@@ -30,7 +31,7 @@
       <input type="hidden" name="next" value="{{ target }}">
       <div class="human__widget cf-turnstile" data-theme="dark" data-size="normal" data-sitekey="{{ site_key }}" data-callback="humanDone"></div>
     </form>
-    <a href="{{ back }}" data-turbo="false">&larr; Back to folder</a>
+    <a class="human__back" href="{{ back }}" data-turbo="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span>Back to folder</span></a>
   </section>
   <script>function humanDone() { document.getElementById('human-form').submit(); }</script>
 {% endblock %}
