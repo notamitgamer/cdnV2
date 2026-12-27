@@ -1,4 +1,4 @@
-"""Download protection: bot blocking, per-IP rate limits, and a human check (Cloudflare Turnstile) before ZIPs.
+"""Download protection: bot blocking, per-IP rate limits, and a human check (Cloudflare Turnstile) before ZIPs and large files.
 
 The owner's login skips all of it. The human check is on only when TURNSTILE_SITE_KEY and
 TURNSTILE_SECRET_KEY are both set; the rate limits always apply. Counters live in memory, so a restart clears them.
@@ -16,6 +16,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from .admin import is_owner
+from .storage import get_path_info
 from .upload_guard import get_client_ip
 
 RAW_DOMAIN = os.getenv("RAW_DOMAIN", "raw.cdn.amit.is-a.dev")
@@ -26,6 +27,9 @@ BYTES_PER_DAY = int(os.getenv("DOWNLOAD_MB_PER_DAY", "200")) * 1024 * 1024
 ZIPS_PER_HOUR = int(os.getenv("ZIPS_PER_HOUR", "5"))
 PASS_COOKIE = "cdn_human"
 PASS_SECONDS = 3600
+LARGE_FILE_BYTES = int(os.getenv("LARGE_FILE_MB", "5")) * 1024 * 1024
+# Services that fetch a file to show it inside their own page or chat.
+_PREVIEWERS = re.compile(r"discordbot|github-camo|twitterbot|facebookexternalhit|slackbot|telegrambot|whatsapp", re.I)
 
 # Scrapers and AI crawlers. curl, wget and link-preview bots are deliberately not here.
 _BOTS = re.compile(
@@ -62,8 +66,26 @@ def _sign(ip: str, expires: str) -> str:
 
 
 def _has_pass(request: Request, ip: str) -> bool:
-    expires, _, sig = request.cookies.get(PASS_COOKIE, "").partition(".")
-    return expires.isdigit() and int(expires) > time.time() and hmac.compare_digest(sig, _sign(ip, expires))
+    for value in (request.cookies.get(PASS_COOKIE, ""), request.query_params.get("pass", "")):
+        expires, _, sig = value.partition(".")
+        if expires.isdigit() and int(expires) > time.time() and hmac.compare_digest(sig.encode(), _sign(ip, expires).encode()):
+            return True
+    return False
+
+
+def _is_embed(request: Request) -> bool:
+    """An image, video, script, fetch() and so on: something that could not show a check page."""
+    dest = request.headers.get("sec-fetch-dest", "")
+    return dest not in ("", "document") or bool(_PREVIEWERS.search(request.headers.get("user-agent", "")))
+
+
+async def _is_large(path: str) -> bool:
+    info = await get_path_info(path.strip("/"))
+    return bool(info.get("exists")) and (info.get("size") or 0) > LARGE_FILE_BYTES
+
+
+def _is_checked_path(path: str) -> bool:
+    return _is_zip_path(path) or path.startswith(("/api/get/", "/raw/"))
 
 
 def _is_zip_path(path: str) -> bool:
@@ -73,8 +95,12 @@ def _is_zip_path(path: str) -> bool:
 def _challenge(request: Request, target: str, status: int = 403):
     from .main import CDN_BASE_URL, RAW_BASE_URL, templates  # main imports this module
 
-    path = unquote(target).strip("/")
-    if path.startswith("api/pack-batch/"):
+    path = unquote(target.partition("?")[0]).strip("/")
+    label = "Download as .zip"
+    if path.startswith(("api/get/", "raw/")):
+        file_path = path.removeprefix("api/get/").removeprefix("raw/")
+        label, name, back = "Large file", file_path.rsplit("/", 1)[-1], f"/{quote(file_path)}"
+    elif path.startswith("api/pack-batch/"):
         batch = path.removeprefix("api/pack-batch/")
         name, back = f"batch-{batch}.zip", f"/pack/{quote(batch)}"
     else:
@@ -82,16 +108,23 @@ def _challenge(request: Request, target: str, status: int = 403):
         name = (folder.rsplit("/", 1)[-1] or "everything") + ".zip"
         back = f"/{quote(folder)}"
     response = templates.TemplateResponse(request, "human.html", {
-        "page": "human", "target": target, "name": name, "back": back, "site_key": SITE_KEY,
+        "page": "human", "label": label, "target": target, "name": name, "back": back, "site_key": SITE_KEY,
         "cdn_base_url": CDN_BASE_URL, "raw_base_url": RAW_BASE_URL,
     }, status_code=status)
     response.headers["Cache-Control"] = "no-store"
     return response
 
 
+@router.get("/human")
+async def human_page(request: Request, next: str = ""):
+    if not _is_checked_path(next) or not (SITE_KEY and SECRET_KEY):
+        return PlainTextResponse("Bad request", status_code=400)
+    return _challenge(request, next, status=200)
+
+
 @router.post("/human")
 async def human(request: Request, next: str = Form(...), token: str = Form("", alias="cf-turnstile-response")):
-    if not _is_zip_path(next) or not (SITE_KEY and SECRET_KEY):
+    if not _is_checked_path(next) or not (SITE_KEY and SECRET_KEY):
         return PlainTextResponse("Bad request", status_code=400)
     ip = get_client_ip(request)
     try:
@@ -104,8 +137,14 @@ async def human(request: Request, next: str = Form(...), token: str = Form("", a
     if not ok:
         return _challenge(request, next)
     expires = str(int(time.time()) + PASS_SECONDS)
-    response = RedirectResponse(next, status_code=303)
-    response.set_cookie(PASS_COOKIE, f"{expires}.{_sign(ip, expires)}", max_age=PASS_SECONDS,
+    passed = f"{expires}.{_sign(ip, expires)}"
+    target = next
+    if next.startswith("/raw/"):  # the raw host can't see this site's cookie, so the pass goes in the link
+        from .main import RAW_BASE_URL
+        target = RAW_BASE_URL + next.removeprefix("/raw")
+        target += ("&" if "?" in target else "?") + f"pass={passed}"
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(PASS_COOKIE, passed, max_age=PASS_SECONDS,
                         httponly=True, secure=True, samesite="lax")
     return response
 
@@ -133,11 +172,20 @@ async def protect_downloads(request: Request, call_next):
     if sum(size for _, size in used) >= BYTES_PER_DAY:
         return _too_many("Daily download limit reached. Try again tomorrow.", 3600)
     zips = _window(_zips, ip, 3600)
-    if is_zip:
-        if SITE_KEY and SECRET_KEY and not _has_pass(request, ip):
+    if SITE_KEY and SECRET_KEY and not _has_pass(request, ip):
+        if is_zip:
             return _challenge(request, quote(path))
-        if len(zips) >= ZIPS_PER_HOUR:
-            return _too_many("Too many ZIP downloads. Try again later.", 3600)
+        if raw:
+            if not _is_embed(request) and await _is_large(path):
+                from .main import CDN_BASE_URL
+                query = f"?{request.url.query}" if request.url.query else ""
+                target = quote("/raw" + quote(path) + query, safe="")
+                return RedirectResponse(f"{CDN_BASE_URL}/human?next={target}", status_code=302,
+                                        headers={"Cache-Control": "no-store"})
+        elif path.startswith("/api/get/") and not _is_embed(request) and await _is_large(path.removeprefix("/api/get/")):
+            return _challenge(request, quote(path))
+    if is_zip and len(zips) >= ZIPS_PER_HOUR:
+        return _too_many("Too many ZIP downloads. Try again later.", 3600)
 
     files.append((time.time(), 1))
     response = await call_next(request)

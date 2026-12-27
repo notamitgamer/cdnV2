@@ -53,4 +53,23 @@ check(site.post("/human", data={"next": "https://evil.example"}).status_code == 
 expires = "9999999999"
 site.cookies.set(guard.PASS_COOKIE, f"{expires}.{guard._sign('unknown', expires)}")
 check(site.get("/api/pack/uploads").status_code == 200, "a passed check allows the ZIP")
+site.cookies.clear()
+
+
+async def fake_info(path):
+    return {"exists": True, "size": 6 * 1024 * 1024 if path == "big.jar" else 10}
+
+
+guard.get_path_info = fake_info
+guard.FILES_PER_MINUTE = 100
+guard._files.clear()
+check(site.get("/api/get/big.jar").status_code == 403, "large download asks for the check")
+check(site.get("/api/get/small").status_code == 200, "small download does not")
+r = raw.get("/big.jar", follow_redirects=False)
+check(r.status_code == 302 and "/human?next=%2Fraw%2Fbig.jar" in r.headers["location"], "large raw link goes to the check")
+check(raw.get("/big.jar", headers={"Sec-Fetch-Dest": "video"}).status_code == 200, "embeds are let through")
+check(raw.get("/big.jar", headers={"User-Agent": "Discordbot/2.0"}).status_code == 200, "link previews are let through")
+check(raw.get(f"/big.jar?pass={expires}.{guard._sign('unknown', expires)}").status_code == 200, "pass in the link works")
+check(raw.get("/big.jar?pass=9999999999.bad", follow_redirects=False).status_code == 302, "forged pass refused")
+check(site.get("/human?next=/api/get/big.jar").status_code == 200, "check page renders for a file")
 print("all download guard checks passed")
