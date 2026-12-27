@@ -45,6 +45,7 @@ from .shortener import shorten_url, get_destination_url
 from .status import router as status_router
 from .upload_guard import get_client_ip, inspect_upload, is_video_upload
 from .stats import router as stats_router
+from .guard import router as guard_router, protect_downloads
 from .admin import router as admin_router, record_upload, is_banned, is_owner, gh_check, gh_record
 
 app = FastAPI()
@@ -52,6 +53,8 @@ app.include_router(thumbs_router)
 app.include_router(admin_router)
 app.include_router(status_router)
 app.include_router(stats_router)
+app.include_router(guard_router)
+app.middleware("http")(protect_downloads)
 templates = FastTemplates(directory="app/templates")
 
 STATIC_DIR = Path(__file__).parent / "static"

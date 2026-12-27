@@ -35,3 +35,10 @@ services:
       # Public /status page: an UptimeRobot read-only API key.
       - key: UPTIMEROBOT_API_KEY
         sync: false
+
+      # Human check before ZIP downloads (Cloudflare Turnstile). Leave unset to skip it.
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
