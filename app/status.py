@@ -2,11 +2,14 @@
 import asyncio
 import os
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
+from xml.sax.saxutils import escape
 
 import httpx
 from fastapi import APIRouter
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
+
+from .storage import _get_full_tree
 
 # Committed on purpose: this is a READ-ONLY UptimeRobot key ("ur" prefix). It cannot create, change or delete
 # anything, but anyone holding it can list this account's monitors (including their URLs).
@@ -22,14 +25,42 @@ _lock = asyncio.Lock()
 router = APIRouter()
 
 # Crawlers that walk every file use up the host's bandwidth. Link preview bots stay allowed.
-_ROBOTS_TXT = """User-agent: Discordbot
+_SITE = os.getenv("CDN_BASE_URL", "https://cdn.amit.is-a.dev").rstrip("/")
+# Other people's uploads stay out of search results.
+_UNLISTED = ("uploads", "third-party")
+# Search engines may index the pages, but never fetch file contents (bandwidth).
+_ROBOTS_TXT = f"""User-agent: Discordbot
 User-agent: Twitterbot
 User-agent: facebookexternalhit
 Allow: /
 
+User-agent: Googlebot
+User-agent: Bingbot
+Disallow: /raw/
+Disallow: /api/
+Disallow: /admin
+Disallow: /uploads
+Disallow: /third-party
+Allow: /
+
 User-agent: *
 Disallow: /
+
+Sitemap: {_SITE}/sitemap.xml
 """
+
+
+@router.api_route("/sitemap.xml", methods=["GET", "HEAD"])
+async def sitemap_xml():
+    items = await _get_full_tree()
+    if not items:  # an empty sitemap would look like everything was removed
+        return Response(status_code=503, headers={"Retry-After": "600"})
+    paths = [""] + sorted(i["path"] for i in items
+                          if i["name"] != ".gitattributes" and i["path"].split("/")[0] not in _UNLISTED)
+    urls = "".join(f"<url><loc>{escape(_SITE + '/' + quote(p))}</loc></url>" for p in paths[:50000])
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+           f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>')
+    return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.api_route("/robots.txt", methods=["GET", "HEAD"])

@@ -38,7 +38,7 @@ _BOTS = re.compile(
     r"ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|dataforseobot",
     re.I,
 )
-_OPEN_PREFIXES = ("/static/", "/assets/", "/favicon.ico", "/ping", "/robots.txt", "/api/status", "/admin",
+_OPEN_PREFIXES = ("/static/", "/assets/", "/favicon.ico", "/ping", "/robots.txt", "/sitemap.xml", "/api/status", "/admin",
                   "/api/admin", "/human")
 
 router = APIRouter()
