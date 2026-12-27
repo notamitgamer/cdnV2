@@ -28,7 +28,7 @@
     <p class="human__text">This keeps bots from using up the CDN's bandwidth. Your download starts as soon as the check passes.</p>
     <form id="human-form" method="post" action="/human" data-turbo="false">
       <input type="hidden" name="next" value="{{ target }}">
-      <div class="human__widget cf-turnstile" data-theme="dark" data-size="flexible" data-sitekey="{{ site_key }}" data-callback="humanDone"></div>
+      <div class="human__widget cf-turnstile" data-theme="dark" data-size="normal" data-sitekey="{{ site_key }}" data-callback="humanDone"></div>
     </form>
     <a href="{{ back }}" data-turbo="false">&larr; Back to folder</a>
   </section>
