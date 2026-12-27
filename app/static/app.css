@@ -1402,3 +1402,8 @@ body[data-page="listing"] #file-list .item-name a:not(.x) { min-width: 0; max-wi
 @media (max-width: 640px) {
     .file-head__actions { max-width: none; }
 }
+
+/* Link buttons keep their button colours: a tap leaves :hover on, and the plain a:hover rule would recolour them. */
+a.btn:hover, a.btn:visited { text-decoration: none; }
+a.btn:hover { color: var(--text); }
+a.btn.btn-primary, a.btn.btn-primary:hover, a.btn.btn-primary:visited { color: var(--accent-contrast); }
