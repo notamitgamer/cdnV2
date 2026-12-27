@@ -928,8 +928,8 @@ html[data-js] .file-view.is-pending .file-view__content { display: none; }
     .sk-btn { width: 2.6rem; height: 2.6rem; }
     .list-item { padding-left: 0.85rem; padding-right: 0.85rem; }
     .item-name { gap: 0.65rem; }
-    .listing-toolbar { flex-wrap: nowrap; }
-    .listing-toolbar__counts { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+    .listing-toolbar { flex-wrap: wrap; }
+    .listing-toolbar__counts { flex: 1 0 100%; white-space: nowrap; }
     .listing-toolbar__actions { flex: 0 0 auto; flex-wrap: nowrap; gap: 0.4rem; }
     .listing-toolbar__actions .btn { white-space: nowrap; padding-left: 0.7rem; padding-right: 0.7rem; }
     .zip-long { display: none; }
