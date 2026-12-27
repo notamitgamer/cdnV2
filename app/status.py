@@ -1,11 +1,11 @@
-"""Public status page data, read from UptimeRobot with a read-only API key."""
+"""Public status page data, read from UptimeRobot with a read-only API key. Also serves robots.txt."""
 import asyncio
 import os
 import time
 
 import httpx
 from fastapi import APIRouter
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 # Committed on purpose: this is a READ-ONLY UptimeRobot key ("ur" prefix). It cannot create, change or delete
 # anything, but anyone holding it can list this account's monitors (including their URLs).
@@ -16,6 +16,21 @@ _STATES = {0: "paused", 1: "pending", 2: "up", 8: "degraded", 9: "down"}
 _cache = {"t": 0.0, "data": None}
 _lock = asyncio.Lock()
 router = APIRouter()
+
+# Crawlers that walk every file use up the host's bandwidth. Link preview bots stay allowed.
+_ROBOTS_TXT = """User-agent: Discordbot
+User-agent: Twitterbot
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: *
+Disallow: /
+"""
+
+
+@router.api_route("/robots.txt", methods=["GET", "HEAD"])
+async def robots_txt():
+    return PlainTextResponse(_ROBOTS_TXT, headers={"Cache-Control": "public, max-age=86400"})
 
 
 async def _fetch() -> list:
