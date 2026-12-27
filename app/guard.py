@@ -26,7 +26,7 @@ FILES_PER_MINUTE = int(os.getenv("DOWNLOADS_PER_MINUTE", "60"))
 BYTES_PER_DAY = int(os.getenv("DOWNLOAD_MB_PER_DAY", "200")) * 1024 * 1024
 ZIPS_PER_HOUR = int(os.getenv("ZIPS_PER_HOUR", "5"))
 PASS_COOKIE = "cdn_human"
-PASS_SECONDS = 3600
+PASS_SECONDS = 300
 LARGE_FILE_BYTES = int(os.getenv("LARGE_FILE_MB", "5")) * 1024 * 1024
 # Services that fetch a file to show it inside their own page or chat.
 _PREVIEWERS = re.compile(r"discordbot|github-camo|twitterbot|facebookexternalhit|slackbot|telegrambot|whatsapp", re.I)
