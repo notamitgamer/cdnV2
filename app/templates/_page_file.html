@@ -41,8 +41,9 @@
             </p>
         </div>
         <div class="file-head__actions">
+            <a href="/api/get/{{ path | urlencode }}" class="btn btn-primary file-head__download" data-turbo="false">{{ icon('download') }}<span>Download{% if file_size_str and file_size_str != '-' %} · {{ file_size_str }}{% endif %}</span></a>
             <details class="share">
-                <summary class="btn btn-primary">{{ icon('link') }}<span>Share</span></summary>
+                <summary class="btn">{{ icon('link') }}<span>Share</span></summary>
                 <div class="share__menu">
                     <button type="button" class="btn" data-copy="{{ page_url }}" title="Copy the link to this page on the CDN">{{ icon('copy') }}<span>Copy CDN link</span></button>
                     <button type="button" class="btn" data-copy="{{ raw_url }}" title="Copy the direct file link (for embedding)">{{ icon('copy') }}<span>Copy raw link</span></button>
@@ -50,10 +51,11 @@
                     <a href="{{ raw_url }}" class="btn" data-turbo="false" target="_blank" rel="noopener">{{ icon('external') }}<span>Open raw</span></a>
                 </div>
             </details>
-            <a href="/api/get/{{ path | urlencode }}" class="btn" data-turbo="false">{{ icon('download') }}<span>Download</span></a>
+            <button type="button" class="btn" data-copy="{{ raw_url }}" title="Copy the direct file link">{{ icon('copy') }}<span>Raw link</span></button>
         </div>
     </header>
 
+    {% if kind.v %}
     <section class="preview preview--{{ kind.v or 'none' }}{{ ' is-loading' if kind.v in ('image', 'pdf') }}" aria-label="Preview">
         {% if kind.v == 'image' %}
         <img src="{{ raw_url }}" alt="Preview of {{ filename }}" decoding="async">
@@ -70,17 +72,12 @@
             <div class="sk-lines" aria-hidden="true">{% for w in [58, 82, 40, 70, 92, 34, 66, 78, 48, 86, 30, 72] %}<span class="sk" style="width: {{ w }}%"></span>{% endfor %}</div>
             <p class="sr-only">Loading preview…</p>
         </div>
-        {% else %}
-        <div class="preview__none">
-            <div class="preview__icon">{{ icon('file', 34, 1.5) }}</div>
-            <p>No preview for this file type.</p>
-        </div>
         {% endif %}
     </section>
+    {% endif %}
     <section class="share-info" hidden aria-label="File information">
         <h2>File information</h2>
         <dl>
-            <div><dt>Name</dt><dd>{{ filename }}</dd></div>
             <div><dt>Type</dt><dd>{{ (ext | upper) or 'File' }}</dd></div>
             <div><dt>Size</dt><dd>{{ file_size_str }}</dd></div>
             <div><dt>Folder</dt><dd>/{{ path.rsplit('/', 1)[0] if '/' in path else '' }}</dd></div>

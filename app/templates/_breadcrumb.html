@@ -17,8 +17,6 @@
                    'gh-sync': ('gh-sync', '/gh-sync'), 'shorten': ('shorten', '/shorten')} %}
     {% if page in leaf %}
         {% set ns.items = ns.items + [{'name': leaf[page][0], 'href': leaf[page][1]}] %}
-    {% elif page == 'file' %}
-        {% set ns.items = ns.items + [{'name': filename, 'href': none}] %}
     {% endif %}
 
     {% set crumbs %}
