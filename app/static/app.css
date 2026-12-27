@@ -1311,7 +1311,6 @@ body[data-page="listing"] #file-list .list-item:has(.row-menu[open]) { z-index: 
 .site-footer .site-footer__links a:hover { color: var(--accent); }
 .site-footer .site-footer__inner { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.3rem; padding-top: 0.9rem; font-size: var(--fs-sm); }
 /* previous / next like VitePress: side by side on wide screens, stacked on phones */
-@media (max-width: 640px) { .pager { grid-template-columns: minmax(0, 1fr); } .pager__card--next { grid-column: auto; } }
 
 /* ============================== Labels and thumbnails ============================== */
 .field-label, .listing-toolbar__counts { font-family: var(--mono); font-size: var(--fs-xs); font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; }
