@@ -1155,7 +1155,7 @@ document.addEventListener('click', async (e) => {
     sync();
 })();
 
-/* Row menu, Type/Added columns, sortable headers, previous/next file. All added on top of the server
+/* Row menu, Type/Added columns, sortable headers. All added on top of the server
    markup, so the fast-navigation templates stay unchanged. */
 (function () {
     var cache = {};
@@ -1220,48 +1220,6 @@ document.addEventListener('click', async (e) => {
             });
         });
     }
-    function pager() {
-        var head = document.querySelector('.file-view__content');
-        if (!head || head.querySelector('.pager')) return;
-        var box = el('nav', 'pager');
-        head.appendChild(box);
-        var path = decodeURIComponent(location.pathname.slice(1));
-        var parts = path.split('/'), name = parts.pop(), dir = parts.join('/');
-        folder(dir).then(function (files) {
-            var names = files.map(function (f) { return f.name; }).sort(function (a, b) { return a.localeCompare(b); });
-            var i = names.indexOf(name);
-            if (i < 0 || names.length < 2) return;
-            [['prev', i - 1, '‹ Previous'], ['next', i + 1, 'Next ›']].forEach(function (s) {
-                if (!names[s[1]]) return;
-                var a = el('a', 'pager__card pager__card--' + s[0]);
-                a.append(el('small', '', s[2]), el('span', '', names[s[1]]));
-                a.rel = s[0];
-                a.href = '/' + enc((dir ? dir + '/' : '') + names[s[1]]);
-                a.title = names[s[1]];
-                box.appendChild(a);
-            });
-        });
-    }
-    function go(rel) {
-        var a = document.querySelector('.pager a[rel=' + rel + ']');
-        if (a) a.click();
-    }
-    document.addEventListener('keydown', function (e) {
-        if (e.altKey || e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea,select,video,audio,pre'))) return;
-        if (e.key === 'ArrowLeft') go('prev');
-        if (e.key === 'ArrowRight') go('next');
-    });
-    var start = null;
-    document.addEventListener('touchstart', function (e) {
-        var t = e.touches[0];
-        start = e.touches.length === 1 && e.target.closest('.preview--image') ? [t.clientX, t.clientY] : null;
-    }, { passive: true });
-    document.addEventListener('touchend', function (e) {
-        if (!start) return;
-        var t = e.changedTouches[0], x = t.clientX - start[0], y = t.clientY - start[1];
-        start = null;
-        if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) go(x > 0 ? 'prev' : 'next');
-    });
     document.addEventListener('click', function (e) {
         var b = e.target.closest('.cols [data-sort]');
         var s = document.getElementById('sort-select');
@@ -1276,7 +1234,7 @@ document.addEventListener('click', async (e) => {
         if (s && head) head.setAttribute('data-mode', s.value);
     }
     document.addEventListener('change', function (e) { if (e.target.id === 'sort-select') arrows(); });
-    function run() { listing(); pager(); arrows(); }
+    function run() { listing(); arrows(); }
     new MutationObserver(run).observe(document.documentElement, { childList: true, subtree: true });
     run();
 })();
