@@ -1,32 +1,129 @@
 {% extends "base.html" %}
 {% set page_title = 'Status' %}
-{% set page_description = "Live status of the CDN and related services." %}
+{% set page_description = "Live status, uptime history and past incidents of the CDN." %}
 {% block page_class %}prose{% endblock %}
 
 {% block content %}
-  <h1>Status</h1>
-  <p id="status-summary" role="status">Loading...</p>
-  <div class="table-wrap"><table>
-    <thead><tr><th>Service</th><th>State</th><th>24 h</th><th>7 d</th><th>30 d</th></tr></thead>
-    <tbody id="status-rows"></tbody>
-  </table></div>
+  <div class="status">
+    <h1>CDN status</h1>
+    <p class="status__banner" id="status-banner" role="status">Loading...</p>
+    <p class="status__checked" id="status-checked"></p>
+    <div id="status-body" hidden>
+      <div id="status-monitors"></div>
+      <h2>Past incidents</h2>
+      <div id="status-incidents"></div>
+    </div>
+  </div>
   <script>
   (function () {
-    var sum = document.getElementById('status-summary'), rows = document.getElementById('status-rows');
+    var banner = document.getElementById('status-banner'), body = document.getElementById('status-body');
+    var checked = document.getElementById('status-checked'), list = document.getElementById('status-monitors');
+    var history = document.getElementById('status-incidents');
+    var NAMES = { up: 'Operational', down: 'Down', degraded: 'Degraded', paused: 'Paused', pending: 'Checking' };
+
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    }
+    function date(t) { return new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); }
+    function pct(v) { return v === null || v === undefined ? '-' : (v >= 100 ? '100' : v.toFixed(2)) + '%'; }
+    function span(s) {
+      if (s < 60) return s + ' sec';
+      if (s < 3600) return Math.round(s / 60) + ' min';
+      return Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
+    }
+    function level(v) { return v === null ? 'none' : v >= 99.9 ? 'up' : v >= 97 ? 'degraded' : 'down'; }
+
+    function chart(points) {
+      var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), line = document.createElementNS(NS, 'polyline');
+      var max = Math.max.apply(null, points.map(function (p) { return p[1]; })) || 1;
+      var first = points[0][0], width = (points[points.length - 1][0] - first) || 1;
+      svg.setAttribute('viewBox', '0 0 600 100');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.setAttribute('class', 'status__chart');
+      svg.setAttribute('role', 'img');
+      svg.setAttribute('aria-label', 'Response time graph, peak ' + max + ' ms');
+      line.setAttribute('points', points.map(function (p) {
+        return ((p[0] - first) / width * 600).toFixed(1) + ',' + (96 - p[1] / max * 92).toFixed(1);
+      }).join(' '));
+      svg.appendChild(line);
+      return { svg: svg, max: max };
+    }
+
+    function card(m) {
+      var box = el('section', 'status__card'), head = el('div', 'status__head');
+      head.append(el('h2', '', m.name), el('span', 'status__state status__state--' + m.state, NAMES[m.state]));
+      var bars = el('div', 'status__bars'), note = el('p', 'status__note', 'Tap a bar to see that day.');
+      m.days.forEach(function (d) {
+        var bar = el('button', 'status__bar status__bar--' + level(d.up));
+        var text = date(d.t) + ': ' + (d.up === null ? 'no data' : pct(d.up) + ' uptime');
+        bar.type = 'button';
+        bar.tabIndex = -1;
+        bar.setAttribute('aria-label', text);
+        bar.onclick = bar.onmouseenter = function () { note.textContent = text; };
+        bars.appendChild(bar);
+      });
+      var scale = el('div', 'status__scale');
+      scale.append(el('span', '', '90 days ago'), el('span', '', 'Today'));
+      var stats = el('dl', 'status__stats');
+      ['24 hours', '7 days', '30 days', '90 days'].forEach(function (label, i) {
+        var cell = el('div');
+        cell.append(el('dt', '', label), el('dd', '', pct(m.uptime[i])));
+        stats.appendChild(cell);
+      });
+      box.append(head, bars, scale, note, stats);
+      if (m.response.length > 1) {
+        var c = chart(m.response), top = el('div', 'status__scale'), bottom = el('div', 'status__scale');
+        top.append(el('span', '', 'Response time' + (m.response_average ? ' · average ' + Math.round(m.response_average) + ' ms' : '')),
+                   el('span', '', 'peak ' + c.max + ' ms'));
+        var when = function (t) { return new Date(t * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+        bottom.append(el('span', '', when(m.response[0][0])), el('span', '', when(m.response[m.response.length - 1][0])));
+        box.append(top, c.svg, bottom);
+      }
+      return box;
+    }
+
+    function incidents(monitors) {
+      var all = [];
+      monitors.forEach(function (m) { m.incidents.forEach(function (i) { all.push({ name: m.name, t: i.t, seconds: i.seconds, reason: i.reason, state: m.state }); }); });
+      all.sort(function (a, b) { return b.t - a.t; });
+      history.textContent = '';
+      if (!all.length) { history.appendChild(el('p', 'status__note', 'No incidents recorded.')); return; }
+      var open = {};
+      all.slice(0, 30).forEach(function (i) {
+        var ongoing = i.state === 'down' && !open[i.name];
+        open[i.name] = true;
+        var item = el('article', 'status__incident');
+        var when = new Date(i.t * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        item.append(el('strong', '', i.name + (ongoing ? ' is down' : ' was down')),
+                    el('span', '', when + ' · ' + (ongoing ? 'ongoing' : 'lasted ' + span(i.seconds))));
+        if (i.reason) item.appendChild(el('span', '', i.reason));
+        history.appendChild(item);
+      });
+    }
+
+    function show(j) {
+      var bad = j.monitors.filter(function (m) { return m.state === 'down' || m.state === 'degraded'; }).length;
+      var up = j.monitors.every(function (m) { return m.state === 'up'; });
+      banner.textContent = bad ? (bad === j.monitors.length ? 'The CDN is having problems' : 'Part of the CDN is having problems')
+        : up ? 'All systems operational' : 'Waiting for checks';
+      banner.className = 'status__banner status__banner--' + (bad ? 'down' : up ? 'up' : 'pending');
+      checked.textContent = 'Last checked ' + new Date(j.checked * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) + ' · updates every minute';
+      list.textContent = '';
+      j.monitors.forEach(function (m) { list.appendChild(card(m)); });
+      incidents(j.monitors);
+      body.hidden = false;
+    }
+
     function load() {
-      if (!rows.isConnected) return;
+      if (!banner.isConnected) return;
       fetch('/api/status', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
-        if (!j.configured) { sum.textContent = 'Monitoring is not set up yet.'; return; }
-        var bad = j.monitors.filter(function (m) { return m.state === 'down' || m.state === 'degraded'; }).length;
-        sum.textContent = bad ? bad + ' service' + (bad > 1 ? 's have' : ' has') + ' a problem.' : 'All monitored services are up.';
-        rows.textContent = '';
-        j.monitors.forEach(function (m) {
-          var tr = rows.insertRow();
-          [m.name, m.state.toUpperCase()].concat([0, 1, 2].map(function (i) { return m.uptime[i] ? Number(m.uptime[i]).toFixed(2) + '%' : '-'; }))
-            .forEach(function (v) { tr.insertCell().textContent = v; });
-        });
+        if (!j.configured || !j.monitors.length) { banner.textContent = 'Monitoring is not set up yet.'; return; }
+        show(j);
         setTimeout(load, 60000);
-      }).catch(function () { sum.textContent = 'Status is unavailable right now.'; setTimeout(load, 60000); });
+      }).catch(function () { banner.textContent = 'Status is unavailable right now.'; setTimeout(load, 60000); });
     }
     load();
   })();

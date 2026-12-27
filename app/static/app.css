@@ -1407,3 +1407,30 @@ body[data-page="listing"] #file-list .item-name a:not(.x) { min-width: 0; max-wi
 a.btn:hover, a.btn:visited { text-decoration: none; }
 a.btn:hover { color: var(--text); }
 a.btn.btn-primary, a.btn.btn-primary:hover, a.btn.btn-primary:visited { color: var(--accent-contrast); }
+
+/* Status page */
+.status__banner { padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-weight: 600; }
+.status .status__banner--up { background: var(--success-soft); border-color: var(--success); color: var(--success); }
+.status .status__banner--down { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+.status__checked, .status__note, .status__scale { color: var(--muted); font-size: 0.8rem; }
+.status__card { border: 1px solid var(--border); border-radius: 10px; padding: 1rem; margin: 1rem 0; background: var(--surface); }
+.status__head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.status .status__head h2 { margin: 0; padding: 0; border: 0; font-size: 1rem; }
+.status__state { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.status__state--up { color: var(--success); }
+.status__state--down { color: var(--danger); }
+.status__state--degraded { color: var(--warning); }
+.status__bars { display: flex; gap: 1px; height: 2rem; margin: 0.9rem 0 0.35rem; }
+.status__bar { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 1px; background: var(--border); cursor: pointer; }
+.status__bar--up { background: var(--success); }
+.status__bar--degraded { background: var(--warning); }
+.status__bar--down { background: var(--danger); }
+.status__scale { display: flex; justify-content: space-between; gap: 0.5rem; }
+.status__note { margin: 0.4rem 0 0.9rem; }
+.status__stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 0 0 1rem; }
+.status__stats dt { color: var(--muted); font-size: 0.75rem; }
+.status__stats dd { margin: 0; font-weight: 600; font-size: 0.9rem; }
+.status__chart { display: block; width: 100%; height: 6rem; margin: 0.4rem 0 0.25rem; border-bottom: 1px solid var(--border); }
+.status__chart polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.status__incident { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+.status__incident span { color: var(--muted); font-size: 0.85rem; }

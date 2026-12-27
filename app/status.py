@@ -2,6 +2,7 @@
 import asyncio
 import os
 import time
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter
@@ -12,6 +13,9 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 # Self-hosters: set UPTIMEROBOT_API_KEY to your own read-only key. Never put a main key here.
 API_KEY = os.getenv("UPTIMEROBOT_API_KEY") or "ur3060157-b73391d3c9aba1d55420b2ec"
 CACHE_SECONDS = 60
+DAYS = 90
+# Only the CDN's own monitors are shown; anything else in the UptimeRobot account stays private.
+_HOSTS = {h.strip().lower() for h in os.getenv("STATUS_HOSTS", "cdn.amit.is-a.dev,raw.cdn.amit.is-a.dev").split(",") if h.strip()}
 _STATES = {0: "paused", 1: "pending", 2: "up", 8: "degraded", 9: "down"}
 _cache = {"t": 0.0, "data": None}
 _lock = asyncio.Lock()
@@ -33,19 +37,62 @@ async def robots_txt():
     return PlainTextResponse(_ROBOTS_TXT, headers={"Cache-Control": "public, max-age=86400"})
 
 
+def _host(monitor: dict) -> str:
+    url = monitor.get("url") or ""
+    return (urlparse(url if "//" in url else "//" + url).hostname or "").lower()
+
+
+def _label(monitor: dict) -> str:
+    host = _host(monitor)
+    if host.startswith("raw."):
+        return "Raw file links"
+    return "Website" if host in _HOSTS else monitor.get("friendly_name", "CDN")
+
+
+def _ours(monitors: list) -> list:
+    found = [m for m in monitors if _host(m) in _HOSTS]
+    # a monitor may point at the hosting provider's address instead: fall back to its name
+    return found or [m for m in monitors if "cdn" in (m.get("friendly_name") or "").lower()]
+
+
+def _number(value):
+    try:
+        return round(float(value), 3)
+    except (TypeError, ValueError):
+        return None
+
+
+def _shape(monitor: dict, starts: list) -> dict:
+    """Figures only: the monitor's URL and account details never leave the server."""
+    created = int(monitor.get("create_datetime") or 0)
+    ratios = (monitor.get("custom_uptime_ratio") or "").split("-")
+    ranges = (monitor.get("custom_uptime_ranges") or "").split("-")
+    days = [{"t": start, "up": _number(ranges[i]) if i < len(ranges) and start + 86400 > created else None}
+            for i, start in enumerate(starts)]
+    incidents = [{"t": int(log.get("datetime") or 0), "seconds": int(log.get("duration") or 0),
+                  "reason": str((log.get("reason") or {}).get("detail") or "")[:80]}
+                 for log in monitor.get("logs", []) if log.get("type") == 1]
+    times = sorted(([int(r["datetime"]), int(r["value"])] for r in monitor.get("response_times", [])), key=lambda r: r[0])
+    return {"name": _label(monitor), "state": _STATES.get(monitor.get("status"), "pending"),
+            "uptime": [_number(v) for v in ratios] if len(ratios) == 4 else [], "days": days,
+            "incidents": incidents, "response": times,
+            "response_average": _number(monitor.get("average_response_time"))}
+
+
 async def _fetch() -> list:
-    async with httpx.AsyncClient(timeout=10.0) as c:
-        r = await c.post("https://api.uptimerobot.com/v2/getMonitors",
-                         data={"api_key": API_KEY, "format": "json", "custom_uptime_ratios": "1-7-30"})
+    now = int(time.time())
+    today = now - now % 86400
+    starts = [today - 86400 * i for i in range(DAYS - 1, -1, -1)]
+    form = {"api_key": API_KEY, "format": "json", "custom_uptime_ratios": "1-7-30-90",
+            "custom_uptime_ranges": "-".join(f"{s}_{min(s + 86400, now)}" for s in starts),
+            "logs": "1", "log_types": "1-2", "logs_limit": "50",
+            "response_times": "1", "response_times_limit": "288", "response_times_average": "30"}
+    async with httpx.AsyncClient(timeout=15.0) as c:
+        r = await c.post("https://api.uptimerobot.com/v2/getMonitors", data=form)
     body = r.json()
     if body.get("stat") != "ok":
         raise ValueError("UptimeRobot refused the request")
-    out = []
-    for m in body.get("monitors", []):  # names and figures only: monitor URLs can be private
-        ratios = (m.get("custom_uptime_ratio") or "").split("-")
-        out.append({"name": m.get("friendly_name", ""), "state": _STATES.get(m.get("status"), "pending"),
-                    "uptime": ratios if len(ratios) == 3 else []})
-    return out
+    return [_shape(m, starts) for m in _ours(body.get("monitors", []))]
 
 
 @router.get("/api/status")
