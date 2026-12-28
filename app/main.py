@@ -48,7 +48,8 @@ from .upload_guard import get_client_ip, inspect_upload, is_video_upload, check_
 from .stats import router as stats_router
 from .guard import router as guard_router, protect_downloads
 from .admin import (router as admin_router, record_upload, is_banned, is_owner, gh_check, gh_record,
-                    friends_required, friend_from_request)
+                    friends_required, friend_from_request,
+                    login_next, GITHUB_LOGIN_ON)
 from . import bandwidth
 
 app = FastAPI()
@@ -679,10 +680,43 @@ async def gh_sync(
     }
 
 
+async def _signed_in(request: Request) -> bool:
+    """May this visitor see the upload and shortener pages? Everyone may when there is no dashboard."""
+    return not friends_required() or is_owner(request) or bool(await friend_from_request(request))
+
+
+def _private(response):
+    """A sign-in-only page must not be reused from cache after signing out."""
+    if friends_required():
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _to_login(page: str) -> RedirectResponse:
+    return RedirectResponse(f"/login?next={page}", status_code=303, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/login")
+async def login_page(request: Request, next: str = "", e: str = ""):
+    target = login_next(next)
+    if await _signed_in(request):
+        if target.startswith("/admin") and not is_owner(request):
+            target = "/new"
+        return RedirectResponse(target, status_code=303, headers={"Cache-Control": "no-store"})
+    ctx = await render_context({"page": "login", "next": target, "error": e[:200], "asked": bool(next),
+                                "github_login": GITHUB_LOGIN_ON})
+    response = templates.TemplateResponse(request, "login.html", ctx)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/shorten")
 async def url_shortener_page(request: Request):
+    if not await _signed_in(request):
+        return _to_login("/shorten")
     ctx = await render_context({"page": "shorten"})
-    return templates.TemplateResponse(request, "url_shortener.html", ctx)
+    response = templates.TemplateResponse(request, "url_shortener.html", ctx)
+    return _private(response)
 
 
 class ShortenRequest(BaseModel):
@@ -1263,12 +1297,11 @@ async def serve(request: Request, path: str):
         )
 
     if clean_path == "new":
+        if not await _signed_in(request):
+            return _to_login("/new")
         ctx = await render_context({"page": "upload"})
-        return templates.TemplateResponse(
-            request,
-            "index.html",
-            ctx,
-        )
+        response = templates.TemplateResponse(request, "index.html", ctx)
+        return _private(response)
 
     if clean_path == "find":
         ctx = await render_context({"page": "search"})

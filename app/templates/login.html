@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% set page_title = 'Sign in' %}
+{% set page_description = 'Sign in to upload files and make short links.' %}
+{% block page_class %}login{% endblock %}
+
+{% block content %}
+<section class="page-head">
+    <h1>Sign in</h1>
+    <p class="lede">{% if asked %}Log in to use this page.{% else %}Upload files and make short links.{% endif %}</p>
+</section>
+
+{% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+
+{% set token_note = "Ask the CDN owner for a token. Viewing and downloading need no sign-in." %}
+{% include "_token_box.html" %}
+
+{% if github_login %}
+<div class="login__owner">
+    <span class="field-label">Owner only</span>
+    <a class="btn" href="/api/admin/github/login?next={{ next }}" data-turbo="false">{{ icon('shield') }}<span>Sign in with GitHub</span></a>
+</div>
+{% endif %}
+{% endblock %}

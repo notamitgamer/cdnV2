@@ -33,7 +33,7 @@ def ok(cond,msg):
 r=c.get('/api/admin/github/login')
 ok(r.status_code==302 and 'client_id=Iv_x' in r.headers['location'] and 'cdn.amit.is-a.dev%2Fapi%2Fadmin%2Fgithub%2Fcallback' in r.headers['location'],'login redirects to GitHub with callback')
 st=c.cookies.get('cdn_gh_state'); 
-ok(c.get('/api/admin/github/callback?code=good&state=bad').headers['location'].startswith('/admin?e='),'bad state refused')
+ok(c.get('/api/admin/github/callback?code=good&state=bad').headers['location'].startswith('/login?next=/admin&e='),'bad state refused')
 c.get('/api/admin/github/login'); st=c.cookies.get('cdn_gh_state')
 r=c.get(f'/api/admin/github/callback?code=good&state={st}')
 ok(r.status_code==302 and r.headers['location']=='/admin' and 'cdn_session' in r.headers.get('set-cookie',''),'right account gets session')
@@ -43,9 +43,10 @@ UID['id']=1
 r=c2.get(f'/api/admin/github/callback?code=good&state={st2}')
 ok('not%20allowed' in r.headers['location'] and 'cdn_session' not in r.headers.get('set-cookie',''),'other GitHub account refused')
 ok(c2.post('/api/admin/login',json={'token':'test-token'}).status_code in (404,405),'password login endpoint is gone')
-page=c2.get('/admin').text
+ok(c2.get('/admin').headers['location']=='/login?next=/admin','signed-out dashboard goes to the sign-in page')
+page=c2.get('/login').text
 ok('id="pwbox"' not in page and 'id="usr"' not in page and 'id="tok"' not in page,'page has no username/password fields')
-ok('id="ghbtn"' in page,'page shows Sign in with GitHub')
+ok('/api/admin/github/login' in page and 'id="token-input"' in page,'page shows Sign in with GitHub')
 
 if FAILS:
     sys.exit(1)

@@ -83,7 +83,7 @@
 
   // Friends paste the token they were given; it signs them in for up to 30 days.
   function tokenUI() {
-    document.documentElement.toggleAttribute('data-can-shorten', !!(owner || friend || open));
+    document.documentElement.toggleAttribute('data-signed-in', !!(owner || friend || open));
     var box = document.getElementById('token-box');
     if (!box) return;
     var inn = document.getElementById('token-in');
@@ -148,7 +148,7 @@
       var el = els[i];
       var s = state === null ? (asking ? 'wait' : 'out') : state;
       el.setAttribute('data-state', s);
-      el.setAttribute('href', '/admin');
+      el.setAttribute('href', state === 'owner' ? '/admin' : '/login');
       var label = state === 'owner' ? 'Open dashboard' : 'Sign in';
       el.setAttribute('aria-label', label); el.setAttribute('title', label);
     }

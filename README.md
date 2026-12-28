@@ -19,6 +19,8 @@ Live instance: <https://cdn.amit.is-a.dev> · License: [MIT](LICENSE)
 - **GitHub sync** — a GitHub Actions workflow pushes a repo to `/<owner>/<repo>/` using GitHub's OIDC
   token, so no long-lived secret is ever stored in the contributor's repo. New accounts need approval. See `/gh-sync` for the
   workflow template.
+- **One sign-in page** — `/login`: an upload token, or GitHub for the owner. `/new` and `/shorten` are only
+  shown to signed-in visitors.
 - **Admin dashboard** — `/admin`: upload log, IP bans, GitHub owner allowlist, and file deletion.
 - **Abuse protection** — per-IP rate limits, video-upload blocking (by extension and by file contents),
   and optional VPN/proxy blocking.

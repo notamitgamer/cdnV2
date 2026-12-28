@@ -499,6 +499,12 @@ def _require_admin(request: Request) -> None:
 
 
 _GH_STATE_COOKIE = "cdn_gh_state"
+_GH_NEXT_COOKIE = "cdn_gh_next"
+LOGIN_NEXT = ("/new", "/shorten", "/admin")  # where signing in may send someone
+
+
+def login_next(value: str, default: str = "/new") -> str:
+    return value if value in LOGIN_NEXT or value.startswith("/admin/") and value[7:] in _SECTIONS else default
 
 
 def _base_url(request: Request) -> str:
@@ -507,13 +513,13 @@ def _base_url(request: Request) -> str:
 
 
 def _login_error(request: Request, msg: str) -> RedirectResponse:
-    resp = RedirectResponse("/admin?e=" + quote(msg), status_code=302)
+    resp = RedirectResponse("/login?next=/admin&e=" + quote(msg), status_code=302)
     resp.delete_cookie(_GH_STATE_COOKIE, path="/api/admin/github")
     return resp
 
 
 @router.get("/api/admin/github/login")
-async def admin_github_login(request: Request):
+async def admin_github_login(request: Request, next: str = ""):
     if not enabled() or not GITHUB_LOGIN_ON:
         raise HTTPException(status_code=404, detail="Not found")
     state = secrets.token_urlsafe(24)
@@ -524,6 +530,8 @@ async def admin_github_login(request: Request):
     })
     resp = RedirectResponse(url, status_code=302)
     resp.set_cookie(_GH_STATE_COOKIE, state, max_age=600, httponly=True, secure=_is_https(request),
+                    samesite="lax", path="/api/admin/github")
+    resp.set_cookie(_GH_NEXT_COOKIE, login_next(next, "/admin"), max_age=600, httponly=True, secure=_is_https(request),
                     samesite="lax", path="/api/admin/github")
     return resp
 
@@ -553,7 +561,7 @@ async def admin_github_callback(request: Request, code: str = "", state: str = "
         return _login_error(request, "Could not reach GitHub. Try again.")
     if not uid or not hmac.compare_digest(uid.encode(), ADMIN_GITHUB_ID.encode()):
         return _login_error(request, "This GitHub account is not allowed.")
-    resp = RedirectResponse("/admin", status_code=302)
+    resp = RedirectResponse(login_next(request.cookies.get(_GH_NEXT_COOKIE, ""), "/admin"), status_code=302)
     resp.set_cookie(SESSION_COOKIE, make_session(), max_age=SESSION_TTL, httponly=True,
                     secure=_is_https(request), samesite="lax", path="/")
     resp.delete_cookie(_GH_STATE_COOKIE, path="/api/admin/github")
@@ -674,11 +682,13 @@ class PathBody(BaseModel):
 async def admin_page(request: Request):
     if not enabled():
         raise HTTPException(status_code=404, detail="Not found")
+    if not is_owner(request):  # one sign-in page for everyone
+        return RedirectResponse("/login?next=" + login_next(request.url.path, "/admin"), status_code=303,
+                                headers={"Cache-Control": "no-store"})
     page = _PAGE
     if not GITHUB_LOGIN_ON:
         page = page.replace(_GH_BUTTON, '<p class="bad">GitHub sign-in is not set up on this server (GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET).</p>', 1)
-    if is_owner(request):  # already signed in: never paint the login form first
-        page = page.replace('<html lang="en">', '<html lang="en" class="in">', 1)
+    page = page.replace('<html lang="en">', '<html lang="en" class="in">', 1)  # signed in: never paint the old form
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
@@ -1149,6 +1159,7 @@ async function api(p,body,quiet){
   const done=quiet?null:busy();
   try{
   const r=await fetch(p,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){location.href='/login?next=/admin';throw new Error('Signed out')}
   let j;try{j=await r.json()}catch(e){throw new Error('The server hit an error ('+r.status+'). Try again in a moment.')}
   if(!r.ok)throw new Error(j.detail||'Request failed ('+r.status+')');return j;
   }finally{if(done)done()}
@@ -1330,7 +1341,7 @@ function copyTok(){navigator.clipboard.writeText(NEWTOK.token).then(()=>{documen
 function doneTok(){NEWTOK=null;load()}
 function tdaysChange(){document.getElementById('tcustom').style.display=document.getElementById('tdays').value==='c'?'':'none'}
 const empty=(n,t)=>`<tr><td class="empty dim" colspan="${n}">${t}</td></tr>`;
-function logout(){fetch('/api/admin/logout',{method:'POST'}).catch(()=>{});if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
+function logout(){fetch('/api/admin/logout',{method:'POST'}).catch(()=>{}).then(()=>{location.href='/login'});if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
 
 function render(s){
   const me=(s.whoami||{}).detected,banned=s.bans,toks=s.tokens||[],nfr=toks.length,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending');

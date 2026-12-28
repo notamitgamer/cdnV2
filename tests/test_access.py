@@ -261,3 +261,14 @@ check(stranger.get("/api/get/big.bin").status_code == 429, "daily cap pauses dow
 r = owner.get("/api/admin/bandwidth")
 check(r.status_code == 200 and r.json()["top"][0][0] == "big.bin", "owner sees the top files")
 check(stranger.get("/api/admin/bandwidth").status_code == 401, "the meter is owner only")
+
+# --- one sign-in page; upload and shortener pages only for signed-in visitors ----------------------
+anon2 = TestClient(m.app, follow_redirects=False)
+for page in ("/new", "/shorten"):
+    r = anon2.get(page)
+    check(r.status_code == 303 and r.headers["location"] == f"/login?next={page}", f"{page} asks a stranger to sign in")
+    check(owner.get(page, follow_redirects=False).status_code == 200, f"{page} opens for the owner")
+r = anon2.get("/login?next=/new")
+check(r.status_code == 200 and "Log in to use this page" in r.text, "sign-in page explains why")
+check(admin.login_next("https://evil.example") == "/new" and admin.login_next("//evil.example") == "/new",
+      "sign-in never redirects off site")

@@ -1414,6 +1414,13 @@ a.btn.btn-primary, a.btn.btn-primary:hover, a.btn.btn-primary:visited { color: v
 
 /* the sidebar already has these links, so the footer drops them while it is on screen */
 @media (min-width: 821px) { html:not([data-pane="off"]) body:has(#pane) .site-footer__links a[data-dup] { display: none; } }
-/* short links need a sign-in: owner.js sets data-can-shorten */
-html:not([data-can-shorten]) [data-shorten], html:not([data-can-shorten]) .shorten-form { display: none !important; }
+/* uploading and short links need a sign-in: owner.js sets data-signed-in */
+html:not([data-signed-in]) [data-shorten], html:not([data-signed-in]) .shorten-form { display: none !important; }
 .shorten-form .upload-note { margin-top: 1rem; }
+html:not([data-signed-in]) :is(.quick-action--primary, #pane a[href="/new"], #pane a[href="/shorten"], .site-footer a[href="/new"], #file-list a[href="/new"]) { display: none !important; }
+
+/* sign-in page */
+.login { max-width: 30rem; }
+.login .input-row { flex-direction: column; }
+.login__owner { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.login__owner .btn { justify-content: center; }

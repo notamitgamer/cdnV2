@@ -86,7 +86,7 @@ check(res.status_code == 200 and res.json()["deleted"] == 3 and deleted_calls ==
 check(admin._state["log"][0]["status"] == "deleted" and admin._state["log"][1]["status"] == "ok", "upload log rows under the folder are marked deleted, others untouched")
 check(c.post("/api/admin/delete-link", headers=H, json={"link": "nope/missing", "confirm_path": "nope/missing"}).status_code == 404, "delete of a missing path is a 404")
 
-page = c.get("/admin").text
+page = c.get("/admin", headers=H).text
 check('id="dl"' in page and "dlCheck()" in page and "/api/admin/delete-link/preview" in page, "admin page has the Delete by link section")
 _public = open("app/static/listing.js").read() + open("app/static/pane.js").read() + open("app/templates/base.html").read() + open("app/templates/_sidebar.html").read()
 check("admin/delete" not in _public and "delete-link" not in _public, "nothing delete-related in the public UI (listing, sidebar, base template)")
