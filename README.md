@@ -15,13 +15,17 @@ Live instance: <https://cdn.amit.is-a.dev> · License: [MIT](LICENSE)
   separate raw domain with correct content types, CORS and long-lived caching.
 - **Uploads** — drag-and-drop or paste a URL to fetch. Multi-file uploads get a shareable batch page.
 - **Zip downloads** — download any folder or batch as a `.zip` (capped at 300 files / 500 MB).
-- **URL shortener** — `/shorten`, with short links served from `/mask/<id>`.
+- **URL shortener** — `/shorten`, with short links served from `/mask/<id>`. Creating one needs an upload token.
 - **GitHub sync** — a GitHub Actions workflow pushes a repo to `/<owner>/<repo>/` using GitHub's OIDC
-  token, so no long-lived secret is ever stored in the contributor's repo. See `/gh-sync` for the
+  token, so no long-lived secret is ever stored in the contributor's repo. New accounts need approval. See `/gh-sync` for the
   workflow template.
 - **Admin dashboard** — `/admin`: upload log, IP bans, GitHub owner allowlist, and file deletion.
 - **Abuse protection** — per-IP rate limits, video-upload blocking (by extension and by file contents),
   and optional VPN/proxy blocking.
+- **Download limits** — per-IP file, byte and zip limits, a human check (Cloudflare Turnstile) before
+  zips and large files, and a daily bandwidth cap for the whole CDN.
+- **Bandwidth meter** — `/admin/bandwidth`: today, this month, top files and the last 14 days.
+- **Status page** — `/status`, fed by UptimeRobot.
 - **Stats** — `/stats` shows file counts and storage used.
 - **Fast navigation** — linked pages are prefetched in the background and cached/gzipped, so a click
   is usually answered from the browser's own cache (details below).
@@ -43,7 +47,7 @@ internal state and never appear in listings.
 
 ## Quick start
 
-You need Python 3.12+ and a Hugging Face access token with **write** access.
+You need Python 3.14 and a Hugging Face access token with **write** access.
 
 ```bash
 git clone https://github.com/notamitgamer/cdnV2.git
@@ -100,6 +104,12 @@ template.
 | `VPN_FAIL_OPEN` | `1` | Allow the upload if the VPN lookup itself fails. |
 | `PROXYCHECK_KEY` | unset | Optional [proxycheck.io](https://proxycheck.io) key for VPN lookups. |
 | `VPN_ALLOWLIST` | unset | Comma-separated IPs exempt from VPN blocking. |
+| `TOTAL_MB_PER_DAY` | `160` | Daily download total for everyone together (`0` turns the cap off). The owner is exempt. |
+| `MONTHLY_QUOTA_GB` | `5` | Your host's monthly bandwidth, for the meter's percentages. |
+| `DOWNLOAD_MB_PER_DAY` / `DOWNLOADS_PER_MINUTE` / `ZIPS_PER_HOUR` | `200` / `60` / `5` | Per-IP download limits. |
+| `LARGE_FILE_MB` | `5` | Files above this ask for the human check. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | unset | Turn the human check on. |
+| `UPTIMEROBOT_API_KEY` | unset | Read-only key for `/status`. |
 | `TRUST_CF_CONNECTING_IP` | `0` | Trust `CF-Connecting-IP` (set to `1` behind Cloudflare). |
 | `TRUSTED_PROXY_HOPS` | `1` | Number of trusted reverse proxies in front of the app. |
 | `FAST_TREE_MAX_FILES` | `20000` | Above this many files, `/api/tree` is not shipped and instant folder navigation turns itself off. |
@@ -134,7 +144,7 @@ trust. The admin dashboard shows how the server currently sees your connection.
 Uploads go to either `uploads/` or `third-party/`.
 
 Default limits per client IP: 200 MB/hour for file uploads, 50 MB/hour for URL uploads, and 10 requests
-per minute / 50 per hour for the shortener. GitHub sync has no rate limit but accepts at most a 200 MB
+per minute / 50 per hour for the shortener. New GitHub accounts need approval before they can sync. GitHub sync has no rate limit but accepts at most a 200 MB
 compressed archive. Video files are refused.
 
 ## Fast navigation
@@ -210,6 +220,9 @@ app/
   gh_oidc.py       GitHub Actions OIDC token verification
   shortener.py     URL shortener
   stats.py         /stats
+  guard.py         download limits and the human check
+  bandwidth.py     bandwidth meter and the daily cap
+  status.py        /status, sitemap.xml, robots.txt
   templates/       Jinja2 pages: base.html (shared layout), index.html + _page_*.html (listing, file, batch,
                    upload, history, search, 404), _listing.html (fragments shared with fasttree.js),
                    _navbar/_breadcrumb/_icons partials, plus documentation / gh_sync_docs / stats / url_shortener

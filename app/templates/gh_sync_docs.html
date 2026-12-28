@@ -73,9 +73,8 @@ jobs:
 
   <h2>Notes</h2>
   <ul>
-    <li><strong>First sync is free, later ones need approval.</strong> The first sync from a new GitHub account
-        goes through immediately. After that, further syncs from that account are refused until the CDN owner
-        approves it, so after your first push, ask for approval. Approved accounts sync freely from then on.
+    <li><strong>Approval comes first.</strong> A new GitHub account's first sync is refused and recorded as a
+        request. Once the CDN owner approves it, re-run the job. Approved accounts sync freely from then on.
         Accounts that upload abusive content are banned.</li>
     <li><strong>No videos.</strong> Any file type is accepted <em>except</em> video, which is detected by file
         extension and by file contents (renaming won't help). If the repo contains one, the whole sync is
@@ -97,9 +96,8 @@ jobs:
   <h2>If a sync is refused</h2>
   <p>The step now shows the server's reason in the Actions log (that's what <code>--fail-with-body</code> is for).</p>
   <ul>
-    <li><code>403</code> <em>"First sync from '&lt;you&gt;' was accepted; further syncs need approval…"</em> — your account
-        has already synced once and is waiting to be approved. Nothing is wrong with your workflow; ask the CDN owner to
-        approve the account, then re-run the job.</li>
+    <li><code>403</code> <em>"'&lt;you&gt;' needs approval…"</em> — your account isn't approved yet. Nothing is wrong
+        with your workflow; ask the CDN owner to approve the account, then re-run the job.</li>
     <li><code>413</code> <em>"Archive too large…"</em> — the compressed archive is over 200&nbsp;MB. Exclude build output and dependency folders (<code>--exclude</code>) and run it again.</li>
     <li><code>403</code> <em>"…banned…"</em> — the account (or the network the job ran from) has been blocked.</li>
     <li><code>415</code> <em>"Video files are not allowed…"</em> — the message names the file; remove it from the repo

@@ -57,7 +57,3 @@ async def get_destination_url(short_id: str) -> str | None:
     except httpx.RequestError:
         return None
     return None
-
-def list_all_ids() -> list[str]:
-    """Stub kept for router compatibility."""
-    return []

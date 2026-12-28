@@ -206,3 +206,58 @@ code, ctype, csp, body = get("/uploads/game.xhtml?viewhtml=1")
 check("sandbox" in csp, "xhtml is covered too")
 
 print("all access checks passed")
+
+# --- put-url, redirects, short links, sync approval, bandwidth cap ---------------------------------
+import asyncio  # noqa: E402
+
+import httpx  # noqa: E402
+from fastapi import HTTPException  # noqa: E402
+
+from app import bandwidth  # noqa: E402
+
+stranger = TestClient(m.app)
+r = stranger.post("/api/put-url", json={"url": "https://does-not-resolve.invalid/x"}, headers=HOME)
+check(r.status_code == 403, "put-url refuses a stranger before looking at the link")
+check(stranger.post("/api/shorten", json={"url": "https://example.com"}, headers=HOME).status_code == 403,
+      "short links need a token")
+
+
+async def redirect_blocked():
+    def handler(request):
+        return httpx.Response(302, headers={"Location": "https://127.0.0.1/secret"})
+
+    real = m.socket.getaddrinfo
+    m.socket.getaddrinfo = lambda host, port: [(2, 1, 6, "", (host if host[0].isdigit() else "93.184.216.34", 0))]
+    try:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            async with m._open_public_url(c, "https://example.com/a"):
+                return False
+    except HTTPException as e:
+        return e.status_code == 400
+    finally:
+        m.socket.getaddrinfo = real
+
+
+check(asyncio.run(redirect_blocked()), "a redirect to a private address is refused")
+
+
+def sync(owner_name, owner_id):
+    try:
+        asyncio.run(admin.gh_check(owner_name, owner_id))
+        return 200
+    except HTTPException as e:
+        return e.status_code
+
+
+admin.save = fake_loaded
+check(sync("newperson", "999") == 403 and admin._state["gh"]["999"]["status"] == "pending",
+      "new GitHub account is recorded and refused")
+admin._state["gh"]["999"]["status"] = "allowed"
+check(sync("newperson", "999") == 200, "approved account may sync")
+check(sync("notamitgamer", "1") == 200, "the owner's account always may")
+
+bandwidth.add("big.bin", bandwidth.DAILY_CAP)
+check(stranger.get("/api/get/big.bin").status_code == 429, "daily cap pauses downloads")
+r = owner.get("/api/admin/bandwidth")
+check(r.status_code == 200 and r.json()["top"][0][0] == "big.bin", "owner sees the top files")
+check(stranger.get("/api/admin/bandwidth").status_code == 401, "the meter is owner only")

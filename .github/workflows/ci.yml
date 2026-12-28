@@ -17,7 +17,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
 
       - name: Install dependencies
@@ -65,6 +65,19 @@ jobs:
 
       - name: Access (owner login, upload tokens, device limits, HTML on the raw domain)
         run: python tests/test_access.py
+
+      - name: Download limits and bandwidth cap
+        env:
+          HF_BUCKET_ID: ci/placeholder
+        run: python tests/test_download_guard.py
+
+      - name: GitHub sign-in, delete by link and Discord embeds
+        env:
+          HF_BUCKET_ID: ci/placeholder
+        run: |
+          python tests/test_admin_github.py
+          python tests/test_admin_delete_link.py
+          python tests/test_discord_embed.py
 
       - name: Smoke test (app imports, static pages render)
         env:

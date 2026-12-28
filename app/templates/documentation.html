@@ -86,7 +86,7 @@
       <ol style="color:var(--muted)">
         <li>Verifies the token's signature against GitHub's own public keys (<code>token.actions.githubusercontent.com/.well-known/jwks</code>), checks it isn't expired, and checks the <code>aud</code> claim matches this service.</li>
         <li>Reads <code>repository_owner</code>, <code>repository</code> and the numeric <code>repository_owner_id</code> straight out of the <em>verified</em> token claims — this is the destination folder and the identity of the sender, and it is never taken from anything else in the request. A workflow file cannot forge these claims because GitHub itself stamps them for the run.</li>
-        <li>Refuses banned visitors and banned GitHub accounts, then applies the <strong>approval rule</strong>: the <em>first</em> sync from a GitHub account is accepted automatically; after that, the account must have been approved by the CDN owner or the sync is refused with <code>403</code>. Accounts are tracked by GitHub's numeric owner ID, so renaming an account or re-registering an old username does not bypass this. The CDN owner's own account is always allowed.</li>
+        <li>Refuses banned visitors and banned GitHub accounts, then applies the <strong>approval rule</strong>: the account must be approved by the CDN owner before it can sync. A new account's first attempt is recorded for approval and refused with <code>403</code>. Accounts are tracked by GitHub's numeric owner ID, so renaming an account or re-registering an old username does not bypass this. The CDN owner's own account is always allowed.</li>
         
         <li>Rejects the archive with <code>413</code> if the compressed <code>.tar.gz</code> is larger than <strong>200&nbsp;MB</strong>, before reading any of it into memory.</li>
         <li>Extracts the tar archive into a temp directory, rejecting anything that tries to write outside that directory (path traversal) or that is a symlink.</li>
@@ -174,7 +174,7 @@
       <h3>How it works / safety</h3>
       <p>Only <code>https://</code> URLs are accepted. Before fetching, the hostname is resolved and every returned
          IP is checked — private, loopback, link-local, reserved, multicast, or unspecified addresses are all
-         rejected. This is an SSRF guard: without it, this endpoint could otherwise be used to make the server fetch
+         rejected, on the first address and on every redirect. You must be signed in (owner or upload token) before anything is fetched. This is an SSRF guard: without it, this endpoint could otherwise be used to make the server fetch
          internal/local network addresses on the caller's behalf. The download is streamed with a size cap enforced
          both from the <code>Content-Length</code> header (if present) and live as bytes come in, so a server lying
          about its own content-length can't bypass the cap.</p>
@@ -201,7 +201,7 @@
 
     <div class="endpoint">
       <div class="route-row"><span class="method post">POST</span><span class="route-path">/api/shorten</span></div>
-      <p>Turns a long <code>https://</code> URL into a short <code>/mask/&lt;id&gt;</code> link on this domain.</p>
+      <p>Turns a long <code>https://</code> URL into a short <code>/mask/&lt;id&gt;</code> link on this domain. Needs the owner login or an upload token.</p>
       <h3>Request</h3>
       <pre>{ "url": "https://example.com/some/long/page" }</pre>
       <h3>How it works / safety</h3>
@@ -218,7 +218,7 @@
       <h3>Errors</h3>
       <ul class="err-list">
         <li><span class="err-code">400</span> Not <code>https://</code>, longer than 2048 characters, invalid, host doesn't resolve, or it points to a private/internal address.</li>
-        <li><span class="err-code">403</span> Your IP is banned.</li>
+        <li><span class="err-code">403</span> Your IP is banned, or you are not signed in with an upload token.</li>
         <li><span class="err-code">429</span> More than 10 requests in a minute or 50 in an hour from your IP. See <a href="#rate-limits">Rate limits</a>.</li>
       </ul>
     </div>
@@ -237,8 +237,8 @@
   <section id="rate-limits">
     <h2>Rate limits</h2>
     <p class="lede">Limits keep the storage free for everyone and stop one visitor from filling it. They apply only to things that
-       <em>write</em>: uploading files, uploading from a link, and shortening a link. Browsing, search, viewing, downloads, zips and
-       GitHub sync are not rate-limited by this app.</p>
+       <em>write</em>: uploading files, uploading from a link, and shortening a link. Downloads have their own limits:
+       60 files a minute and 200&nbsp;MB a day per IP, 5 zips an hour, and a daily total for the whole CDN. Large files and zips may ask for a quick human check.</p>
 
     <h3>At a glance</h3>
     <table>

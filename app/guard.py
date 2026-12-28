@@ -15,6 +15,7 @@ import httpx
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse
 
+from . import bandwidth
 from .admin import is_owner
 from .storage import get_path_info
 from .upload_guard import get_client_ip
@@ -163,6 +164,10 @@ async def protect_downloads(request: Request, call_next):
         return PlainTextResponse("Automated clients are not allowed here.", status_code=403)
     if not is_file:
         return await call_next(request)
+
+    if bandwidth.over_cap():
+        return _too_many("This CDN has used up today's bandwidth. Try again tomorrow (UTC).",
+                         bandwidth.seconds_to_reset())
 
     ip = get_client_ip(request)
     files = _window(_files, ip, 60)

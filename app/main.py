@@ -9,9 +9,10 @@ import zipfile
 import tarfile
 import tempfile
 import asyncio
+from contextlib import asynccontextmanager
 import socket
 import ipaddress
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse, unquote, urljoin
 import httpx
 from collections import deque
 from pathlib import Path
@@ -43,10 +44,12 @@ from .storage import (
 from .gh_oidc import verify_actions_token
 from .shortener import shorten_url, get_destination_url
 from .status import router as status_router
-from .upload_guard import get_client_ip, inspect_upload, is_video_upload
+from .upload_guard import get_client_ip, inspect_upload, is_video_upload, check_uploader
 from .stats import router as stats_router
 from .guard import router as guard_router, protect_downloads
-from .admin import router as admin_router, record_upload, is_banned, is_owner, gh_check, gh_record
+from .admin import (router as admin_router, record_upload, is_banned, is_owner, gh_check, gh_record,
+                    friends_required, friend_from_request)
+from . import bandwidth
 
 app = FastAPI()
 app.include_router(thumbs_router)
@@ -55,6 +58,8 @@ app.include_router(status_router)
 app.include_router(stats_router)
 app.include_router(guard_router)
 app.middleware("http")(protect_downloads)
+app.middleware("http")(bandwidth.meter)  # added last, so it is outermost and sees every byte sent
+app.include_router(bandwidth.router)
 templates = FastTemplates(directory="app/templates")
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -257,6 +262,7 @@ _proxy_client = httpx.AsyncClient(
 
 @app.on_event("shutdown")
 async def _close_proxy_client():
+    await bandwidth.save()
     await _proxy_client.aclose()
 
 
@@ -694,6 +700,11 @@ async def api_shorten(request: Request, body: ShortenRequest):
     client_ip = get_client_ip(request)
     if await is_banned(client_ip):
         raise HTTPException(status_code=403, detail="You are banned from this CDN.")
+    if friends_required() and not is_owner(request) and not await friend_from_request(request):
+        raise HTTPException(
+            status_code=403,
+            detail="Short links need an upload token. Paste yours on the Upload page first.",
+        )
     _shorten_limiter.check_and_record(client_ip)
     _assert_public_url(url)
     short_id = await shorten_url(url)
@@ -777,6 +788,28 @@ def _assert_public_url(url: str):
             )
 
 
+_MAX_REDIRECTS = 5
+
+
+@asynccontextmanager
+async def _open_public_url(client: httpx.AsyncClient, url: str):
+    """A streamed GET that follows redirects by hand, so every hop must be a public https address."""
+    for _ in range(_MAX_REDIRECTS + 1):
+        _assert_public_url(url)
+        r = await client.send(client.build_request("GET", url), stream=True)
+        location = r.headers.get("Location")
+        if r.status_code in (301, 302, 303, 307, 308) and location:
+            await r.aclose()
+            url = urljoin(url, location)
+            continue
+        try:
+            yield r
+        finally:
+            await r.aclose()
+        return
+    raise HTTPException(status_code=400, detail="Too many redirects.")
+
+
 class UploadUrlRequest(BaseModel):
     url: str
     folder: str = "uploads"
@@ -792,6 +825,7 @@ async def handle_upload_from_url(
     client_ip = get_client_ip(request)
     url = body.url.strip()
 
+    await check_uploader(request)  # before fetching anything for a stranger
     _assert_public_url(url)
 
     parsed = urlparse(url)
@@ -803,12 +837,9 @@ async def handle_upload_from_url(
     temp_path = f"/tmp/{uuid.uuid4()}"
     downloaded = 0
 
-    async with httpx.AsyncClient(
-        follow_redirects=True,
-        timeout=30.0,
-    ) as client:
+    async with httpx.AsyncClient(timeout=30.0) as client:
         try:
-            async with client.stream("GET", url) as r:
+            async with _open_public_url(client, url) as r:
                 if r.status_code != 200:
                     raise HTTPException(
                         status_code=400,

@@ -339,19 +339,28 @@ def _gh_key(owner: str, owner_id: str) -> str:
 
 
 async def gh_check(owner: str, owner_id: str) -> None:
-    """Raise unless this GitHub account may sync. A new account gets one free sync."""
-    if not await ensure_loaded():
+    """Raise unless this GitHub account may sync. A new account is listed for approval and refused."""
+    global _dirty
+    if not enabled() or owner.lower() in GH_ALWAYS_ALLOW and not await ensure_loaded():
         return
-    rec = _state["gh"].get(_gh_key(owner, owner_id))
+    if not await ensure_loaded():  # can't see the allowlist: refuse rather than let anyone in
+        raise HTTPException(status_code=503, detail="The allowlist can't be read right now. Try again shortly.")
+    key = _gh_key(owner, owner_id)
+    rec = _state["gh"].get(key)
     if rec and rec["status"] == "banned":
         raise HTTPException(status_code=403, detail="This GitHub account is banned from the CDN.")
-    if owner.lower() in GH_ALWAYS_ALLOW or not rec or rec["status"] == "allowed":
+    if owner.lower() in GH_ALWAYS_ALLOW or (rec and rec["status"] == "allowed"):
         return
-    if rec["syncs"] >= 1:
-        raise HTTPException(
-            status_code=403,
-            detail=f"First sync from '{owner}' was accepted; further syncs need approval from the CDN owner.",
-        )
+    if not rec:
+        now = int(time.time())
+        _state["gh"][key] = {"status": "pending", "first": now, "last": now, "syncs": 0, "repos": [],
+                             "owner": owner, "owner_id": owner_id}
+        _dirty = True
+        await save()  # so it shows up for approval even after a restart
+    raise HTTPException(
+        status_code=403,
+        detail=f"'{owner}' needs approval from the CDN owner before syncing. The request has been recorded.",
+    )
 
 
 async def gh_record(owner: str, owner_id: str, repo: str, actor: str, ip: str, size: int, dest: str) -> None:
@@ -671,7 +680,7 @@ async def admin_page(request: Request):
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
-_SECTIONS = {"overview", "files", "uploads", "tokens", "bans", "accounts", "notice", "server"}
+_SECTIONS = {"overview", "bandwidth", "files", "uploads", "tokens", "bans", "accounts", "notice", "server"}
 
 
 class NoticeBody(BaseModel):
@@ -1086,8 +1095,9 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 <footer id="loginfoot"><div class="art"><script src="https://raw.cdn.amit.is-a.dev/assets/signature.js" data-color="var(--muted)"></script></div><nav aria-label="Footer"><a href="/documentation">Docs</a><a href="/new">Upload</a><a href="/history">History</a><a href="/stats">Stats</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://github.com/notamitgamer/cdnV2">GitHub</a></nav><p>&copy; 2026 <a href="https://github.com/notamitgamer">notamitgamer</a> &middot; <a href="https://github.com/notamitgamer/cdnV2/blob/main/LICENSE">MIT License</a><br>nothing here is a permanent fixture.__COMMIT__</p></footer>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
-<div class="shell"><nav class="side" id="sidenav"><button data-tab="overview">Overview</button><button data-tab="files">Files</button><button data-tab="uploads">Uploads</button><button data-tab="tokens">Tokens</button><button data-tab="bans">Bans</button><button data-tab="accounts">Accounts</button><button data-tab="notice">Notice</button><button data-tab="server">Server</button></nav>
+<div class="shell"><nav class="side" id="sidenav"><button data-tab="overview">Overview</button><button data-tab="bandwidth">Bandwidth</button><button data-tab="files">Files</button><button data-tab="uploads">Uploads</button><button data-tab="tokens">Tokens</button><button data-tab="bans">Bans</button><button data-tab="accounts">Accounts</button><button data-tab="notice">Notice</button><button data-tab="server">Server</button></nav>
 <div class="main"><div class="tab" id="t-overview"><div id="ov"></div></div>
+<div class="tab" id="t-bandwidth"><div id="bw"></div></div>
 <div class="tab" id="t-files"><div id="fbar"><div id="crumbs"></div><label class="dim"><input id="keep" type="checkbox" checked style="width:auto"> keep names</label>
 <span id="selbar" hidden><b id="seln"></b> <button data-f="msel">Move</button> <button class="red" data-f="dsel">Delete</button> <button data-f="csel">Clear</button></span><button data-f="all">Select all</button><button data-f="new">New folder</button><button data-f="up" class="primary">Upload</button><button data-f="view">Grid / list</button><input id="pick" type="file" multiple hidden></div>
 <div id="fmsg" class="dim"></div><div id="fm"></div><dialog id="pv"></dialog></div>
@@ -1143,13 +1153,27 @@ async function api(p,body,quiet){
 }
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
-const TABS=['overview','files','uploads','tokens','bans','accounts','notice','server'];
+const TABS=['overview','bandwidth','files','uploads','tokens','bans','accounts','notice','server'];
 function menu(open){document.body.classList.toggle('menu-open',open);document.getElementById('menu').setAttribute('aria-expanded',open)}
 document.getElementById('menu').addEventListener('click',()=>menu(!document.body.classList.contains('menu-open')));
 document.addEventListener('click',e=>{if(!e.target.closest('#sidenav,#menu'))menu(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
 let NLOADED=false;
 function fillNotice(){if(NLOADED)return;api('/api/notice',undefined,true).then(n=>{NLOADED=true;document.getElementById('ntext').value=n.text;document.getElementById('nlink').value=n.link;if(!n.on)document.getElementById('ntext').value=''}).catch(()=>{})}
+async function loadBandwidth(){
+  try{
+    const r=await api('/api/admin/bandwidth',undefined,true);
+    const pct=(n,d)=>d?Math.round(n/d*100):0,warn=(n,d)=>d&&n>=d*.7?'amb':'';
+    const tile=(n,l,c)=>`<div class="tile ${c}"><b>${n}</b><span>${l}</span></div>`;
+    const rows=(list,head)=>`<div class="table-wrap"><table><tr><th>${head}</th><th>Sent</th></tr>`+(list.map(([k,v])=>`<tr><td class="name mono">${esc(k)}</td><td class="nw">${sz(v)}</td></tr>`).join('')||empty(2,'Nothing yet.'))+'</table></div>';
+    let h=`<div class="tiles">${tile(sz(r.today),'today',warn(r.today,r.cap))}${tile(pct(r.today,r.cap)+'%','of daily cap',warn(r.today,r.cap))}${tile(sz(r.month),'this month',warn(r.month,r.quota))}${tile(pct(r.month,r.quota)+'%','of monthly quota',warn(r.month,r.quota))}</div>`;
+    if(r.cap&&r.today>=r.cap)h+='<div class="banner">Daily cap reached: downloads are paused for everyone but you until 00:00 UTC.</div>';
+    else if(r.month>=r.quota*.7)h+='<div class="banner">Over 70% of the monthly quota is used.</div>';
+    if(!r.saved)h+='<div class="banner">Saved totals could not be read; these counts are since the last restart.</div>';
+    h+='<h2>Top files this month</h2>'+rows(r.top,'File')+'<h2>Last 14 days (UTC)</h2>'+rows(r.days,'Day');
+    document.getElementById('bw').innerHTML=h;
+  }catch(e){document.getElementById('bw').textContent=e.message}
+}
 async function saveNotice(){
   const m=document.getElementById('nmsg');m.textContent='';
   try{await api('/api/admin/notice',{text:document.getElementById('ntext').value,link:document.getElementById('nlink').value});m.textContent=document.getElementById('ntext').value.trim()?'Saved':'Notice removed';try{localStorage.removeItem('notice-dismissed')}catch(e){}window.dispatchEvent(new Event('notice-changed'))}
@@ -1164,7 +1188,7 @@ function showTab(name,push){
   if(push&&location.pathname!==url)history.pushState({tab:name},'',url);
   document.title='CDN admin - '+name[0].toUpperCase()+name.slice(1);
   if(push)window.scrollTo(0,0);
-  menu(false);if(name==='notice')fillNotice();
+  menu(false);if(name==='notice')fillNotice();if(name==='bandwidth')loadBandwidth();
 }
 window.addEventListener('popstate',()=>showTab(tabFromPath(),false));
 showTab(tabFromPath(),false);
@@ -1263,7 +1287,7 @@ async function load(first,quiet){
     const s=await api('/api/admin/state?q='+encodeURIComponent(Q),undefined,quiet);
     document.getElementById('boot').style.display='none';
     document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';document.getElementById('nav').style.display='flex';
-    render(s);if(first)files();if(!timer)timer=setInterval(()=>load(false,true),20000);
+    render(s);if(first)files();if(tabFromPath()==='bandwidth')loadBandwidth();if(!timer)timer=setInterval(()=>load(false,true),20000);
   }catch(e){
     if(first){document.getElementById('lerr').textContent=e.message}
     if(timer){clearInterval(timer);timer=null}
@@ -1307,7 +1331,7 @@ const empty=(n,t)=>`<tr><td class="empty dim" colspan="${n}">${t}</td></tr>`;
 function logout(){fetch('/api/admin/logout',{method:'POST'}).catch(()=>{});if(timer){clearInterval(timer);timer=null}document.getElementById('app').style.display='none';document.getElementById('nav').style.display='none';document.getElementById('login').style.display='flex'}
 
 function render(s){
-  const me=(s.whoami||{}).detected,banned=s.bans,toks=s.tokens||[],nfr=toks.length,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending'&&g.syncs>=1);
+  const me=(s.whoami||{}).detected,banned=s.bans,toks=s.tokens||[],nfr=toks.length,nb=Object.keys(banned).length,pend=s.gh.filter(([k,g])=>g.status==='pending');
   
   const tile=(n,l,c,href,tab)=>`<${href?`a href="${href}"${tab?` data-tab="${tab}"`:''}`:'div'} class="tile ${c||''}"><b>${n}</b><span>${l}</span></${href?'a':'div'}>`;
   let t=`<div class="tiles">${tile(nf(s.total),'uploads saved')}${tile(nf(s.blocked),'blocked attempts',s.blocked?'amb':'')}${tile(nb,'banned IPs','','/admin/bans','bans')}${tile(pend.length,'awaiting approval',pend.length?'amb':'','/admin/accounts','accounts')}</div>`;
@@ -1319,7 +1343,7 @@ function render(s){
     t+='<div class="table-wrap"><table><tr><th>GitHub account</th><th>Repos</th><th>Syncs</th><th>Last sync</th><th></th></tr>';
     for(const [k,g] of pend)t+=`<tr><td><a href="https://github.com/${encodeURIComponent(g.owner)}" target="_blank" rel="noopener" class="name">${esc(g.owner)}</a></td><td>${esc((g.repos||[]).join(', '))}</td><td>${g.syncs}</td><td>${fmt(g.last)}</td><td class="act">${btn('Allow','green',GH,{key:k,action:'allow'})} ${btn('Ban','red',GH,{key:k,action:'ban'},'Ban this GitHub account?')}</td></tr>`;
     t+='</table></div>';
-  }else t+='<p class="dim" style="margin:2px 0">Nothing waiting. A new GitHub account shows up here after its first sync.</p>';
+  }else t+='<p class="dim" style="margin:2px 0">Nothing waiting. A new GitHub account shows up here when it first tries to sync.</p>';
   t+='</div></details>';
   const ovHtml=t;t='';
 

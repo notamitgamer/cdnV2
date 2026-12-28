@@ -157,6 +157,36 @@ class UploadContext:
     token_id: str = ""
 
 
+async def check_uploader(request: Request, ctx: UploadContext | None = None) -> None:
+    """Who is asking: refuse banned IPs, anyone without an upload token, and VPNs.
+
+    Needs no file, so it can run before anything is fetched. The owner passes."""
+    if is_owner(request):
+        return
+    ctx = ctx or UploadContext(ip=get_client_ip(request), filename="", size=0, folder="", method="url",
+                               user_agent=request.headers.get("user-agent", "")[:300])
+
+    if await is_banned(ctx.ip):
+        await record_blocked(ctx, "banned")
+        raise HTTPException(status_code=403, detail="You are banned from uploading to this CDN.")
+
+    if friends_required():
+        friend = await friend_from_request(request)
+        if not friend:
+            await record_blocked(ctx, "not_allowed")
+            raise HTTPException(
+                status_code=403,
+                detail="Uploads need an upload token. Ask the CDN owner for one, then paste it on the Upload page.",
+            )
+        ctx.who, ctx.token_id = f"token: {friend['name']}", friend["id"]
+
+    if VPN_BLOCK and ctx.ip not in VPN_ALLOWLIST:
+        v = await is_vpn(ctx.ip)
+        if v or (v is None and not VPN_FAIL_OPEN):
+            await record_blocked(ctx, "blocked_vpn")
+            raise HTTPException(status_code=403, detail="Uploads from VPNs/proxies are not allowed.")
+
+
 async def inspect_upload(
     request: Request,
     filename: str,
@@ -179,25 +209,7 @@ async def inspect_upload(
     if is_owner(request):
         return ctx
 
-    if await is_banned(ctx.ip):
-        await record_blocked(ctx, "banned")
-        raise HTTPException(status_code=403, detail="You are banned from uploading to this CDN.")
-
-    if friends_required():
-        friend = await friend_from_request(request)
-        if not friend:
-            await record_blocked(ctx, "not_allowed")
-            raise HTTPException(
-                status_code=403,
-                detail="Uploads need an upload token. Ask the CDN owner for one, then paste it on the Upload page.",
-            )
-        ctx.who, ctx.token_id = f"token: {friend['name']}", friend["id"]
-
-    if VPN_BLOCK and ctx.ip not in VPN_ALLOWLIST:
-        v = await is_vpn(ctx.ip)
-        if v or (v is None and not VPN_FAIL_OPEN):
-            await record_blocked(ctx, "blocked_vpn")
-            raise HTTPException(status_code=403, detail="Uploads from VPNs/proxies are not allowed.")
+    await check_uploader(request, ctx)
 
     if is_video_upload(ctx.filename, temp_path):
         await record_blocked(ctx, "blocked_video")
