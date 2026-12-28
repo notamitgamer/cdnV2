@@ -570,8 +570,10 @@ async def admin_logout():
 @router.get("/api/admin/me")
 async def admin_me(request: Request):
     friend = None if is_owner(request) else await friend_from_request(request)
-    return JSONResponse({"owner": is_owner(request), "friend": friend["name"] if friend else None},
-                        headers={"Cache-Control": "no-store"})
+    body = {"owner": is_owner(request), "friend": friend["name"] if friend else None}
+    if not enabled():
+        body["open"] = True  # no dashboard, so no tokens: the pages show everything
+    return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
 class FriendLoginBody(BaseModel):
@@ -1147,8 +1149,8 @@ async function api(p,body,quiet){
   const done=quiet?null:busy();
   try{
   const r=await fetch(p,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
-  if(r.status===401||r.status===429){throw new Error((await r.json()).detail)}
-  const j=await r.json();if(!r.ok)throw new Error(j.detail||r.status);return j;
+  let j;try{j=await r.json()}catch(e){throw new Error('The server hit an error ('+r.status+'). Try again in a moment.')}
+  if(!r.ok)throw new Error(j.detail||'Request failed ('+r.status+')');return j;
   }finally{if(done)done()}
 }
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;

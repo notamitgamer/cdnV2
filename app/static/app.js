@@ -924,16 +924,6 @@
     }
     setView(store.get(VIEW_KEY, 'list') === 'grid' ? 'grid' : 'list');
     addThumbs();
-    // phone-style floating upload button (shown on small screens only, by CSS)
-    if (!$('#fab-upload')) {
-      const fab = document.createElement('a');
-      fab.id = 'fab-upload';
-      fab.className = 'fab';
-      fab.href = '/new';
-      fab.setAttribute('aria-label', 'Upload files');
-      fab.innerHTML = ICON.upload;
-      document.body.appendChild(fab);
-    }
   }
 
   // ---------------------------------------------------------------------------------------------

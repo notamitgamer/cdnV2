@@ -14,7 +14,7 @@
     if (!show) return;
     var bar = document.createElement('div');
     bar.id = 'site-notice'; bar.dataset.id = n.id; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Announcement');
-    bar.style.cssText = 'display:flex;gap:8px;align-items:flex-start;padding:8px 12px;background:var(--accent-solid);color:var(--accent-contrast);font-size:14px;line-height:1.45;position:relative;z-index:60';
+    bar.style.cssText = 'display:flex;gap:8px;align-items:flex-start;padding:8px 12px;background:#2b2008;color:#ffd58a;border-bottom:1px solid #5c4413;font-size:14px;line-height:1.45;position:relative;z-index:60';
     var msg = document.createElement('span');
     msg.style.cssText = 'flex:1;text-align:center;overflow-wrap:anywhere';
     msg.textContent = n.text;

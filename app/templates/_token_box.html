@@ -1,0 +1,11 @@
+    <div class="field" id="token-box" hidden>
+        <label class="field-label" for="token-input">Upload token</label>
+        <div class="input-row">
+            <input type="password" id="token-input" class="text-input" placeholder="Paste the token the CDN owner gave you" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn" id="token-btn"><span>Sign in</span></button>
+        </div>
+        <p class="upload-note" id="token-msg">{{ token_note }}</p>
+        <ul class="device-list" id="token-choose" hidden></ul>
+    </div>
+    <p class="upload-note" id="token-in" hidden>Signed in as <strong id="token-name"></strong>. <a href="#" id="token-out">Sign out</a> <span id="token-count"></span></p>
+    <ul class="device-list" id="token-devs" hidden></ul>

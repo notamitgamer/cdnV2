@@ -42,11 +42,9 @@
     --accent-contrast: #000000;
     --highlight: #b7a2fb;
     --folder: #b7a2fb;
-    --fab: #f4f4f5;
-    --fab-hover: #d9d9dd;
 
     --accent-solid-hover: #d9d9dd;
-    --on-solid: #000000;               /* text/icons on any solid fill (accent, danger, fab) */
+    --on-solid: #000000;               /* text/icons on any solid fill (accent, danger) */
 
     /* status */
     --success: #4fd1c5;
@@ -655,21 +653,6 @@ html[data-view="grid"] body[data-page="listing"] #file-list .list-item[data-name
 html[data-view="grid"] body[data-page="listing"] #file-list .list-item[data-name=".."] .item-name svg { width: 18px; height: 18px; padding: 7px; border-radius: var(--r); box-sizing: content-box; background: var(--accent-soft); }
 html[data-view="grid"] body[data-page="listing"] #file-list .empty-state { grid-column: 1 / -1; }
 
-/* floating upload button: phones only (the header already has Upload on larger screens) */
-.fab {
-    display: none; position: fixed; z-index: 90;
-    right: 1.1rem; bottom: calc(1.1rem + env(safe-area-inset-bottom, 0px));
-    width: 3.5rem; height: 3.5rem; border-radius: var(--r);
-    align-items: center; justify-content: center;
-    background: var(--fab); color: var(--on-solid); box-shadow: var(--shadow-md);
-    transition: background 0.12s, transform 0.08s;
-}
-.fab:hover { background: var(--fab-hover); color: var(--on-solid); text-decoration: none; }
-.fab:active { transform: scale(0.96); }
-@media (max-width: 640px) {
-    .fab { display: inline-flex; }
-    body[data-page="listing"] .site-footer { padding-bottom: 5rem; }
-}
 
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 3.5rem 1.5rem; color: var(--muted); text-align: center; }
 .empty-state svg { opacity: 0.55; }
@@ -1186,13 +1169,9 @@ html[data-view="grid"] body[data-page="listing"] #file-list .list-item.is-select
 }
 .sel-bar__count { font-size: var(--fs-sm); font-weight: 600; }
 .sel-bar__actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-html[data-selecting] .fab { display: none !important; }
 html[data-selecting] .toasts { bottom: calc(5rem + env(safe-area-inset-bottom)); }
 html[data-selecting] body[data-page="listing"] .site-footer { padding-bottom: 5rem; }
 @media (min-width: 821px) { html:not([data-pane="off"]) .sel-bar { left: var(--pane-w); } }
-/* the upload button tucks away while scrolling down so it never covers rows */
-.fab { transition: transform 0.15s, background 0.12s; }
-html[data-fab-hidden] .fab { transform: translateY(calc(100% + 2rem)); pointer-events: none; }
 
 /* tree: long names wrap onto more lines instead of being cut off.
    Every row is as tall as its first line (--row-h); the chevron, the icon and the first line of text
@@ -1363,8 +1342,6 @@ body[data-page="stats"] { --page-w: 75rem; }
     .page-stats .side button { flex: 1; text-align: center; border-left: 0; border-bottom: 2px solid transparent; }
     .page-stats .side button.on { border-bottom-color: var(--accent); }
 }
-/* room under the footer so the floating upload button never covers its links */
-@media (max-width: 640px) { .site-footer { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); } }
 /* full-screen image viewer */
 .viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--media-bg); color: var(--text); }
 .viewer[open] { display: flex; flex-direction: column; }
@@ -1434,3 +1411,9 @@ a.btn.btn-primary, a.btn.btn-primary:hover, a.btn.btn-primary:visited { color: v
 .status__chart polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .status__incident { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
 .status__incident span { color: var(--muted); font-size: 0.85rem; }
+
+/* the sidebar already has these links, so the footer drops them while it is on screen */
+@media (min-width: 821px) { html:not([data-pane="off"]) body:has(#pane) .site-footer__links a[data-dup] { display: none; } }
+/* short links need a sign-in: owner.js sets data-can-shorten */
+html:not([data-can-shorten]) [data-shorten], html:not([data-can-shorten]) .shorten-form { display: none !important; }
+.shorten-form .upload-note { margin-top: 1rem; }

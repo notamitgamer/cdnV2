@@ -213,18 +213,6 @@
   function watch() { const l = $('#file-list'); if (l) mo.observe(l, { childList: true, subtree: true }); }
   document.addEventListener('turbo:load', watch);
 
-  // --- floating upload button: hide while scrolling down, back on scroll up -----------------------
-  let lastY = window.scrollY, ticking = false;
-  window.addEventListener('scroll', () => {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      const y = window.scrollY, dy = y - lastY;
-      if (Math.abs(dy) > 8) { if (dy > 0 && y > 80) root.setAttribute('data-fab-hidden', ''); else root.removeAttribute('data-fab-hidden'); lastY = y; }
-      ticking = false;
-    });
-  }, { passive: true });
-
   const start = () => { decorate(); watch(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

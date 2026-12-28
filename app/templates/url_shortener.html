@@ -7,14 +7,13 @@
 {% block content %}
 <section class="page-head">
     <h1>URL Shortener</h1>
-    <p class="lede">Paste any public <code>https://</code> URL and get back a masked, shareable link. The destination is never exposed until someone visits the masked URL.</p>
+    <p class="lede">Turn a long <code>https://</code> link into a short one.</p>
 </section>
 
-<p class="callout callout-warning" role="note">
-    {{ icon('clock', 18) }}
-    <span><strong>Upload token needed</strong> (<a href="/new">sign in on the Upload page</a>). Each IP can create <strong>10 links per minute</strong> and <strong>50 per hour</strong>. Failed attempts count too. Only <code>https://</code> URLs up to 2048 characters are accepted. <a href="/documentation#rate-limits">How rate limits work</a></span>
-</p>
+{% set token_note = "Short links need an upload token." %}
+{% include "_token_box.html" %}
 
+<div class="shorten-form">
 <div class="input-group" id="shorten-group">
     <input type="url" id="url-input" class="url-input" placeholder="Paste a URL to shorten (e.g. https://example.com)" aria-label="URL to shorten" autocomplete="off" spellcheck="false" required>
     <button type="button" class="input-clear-btn" id="url-clear" aria-label="Clear URL">{{ icon('close', 16, 2.5) }}</button>
@@ -28,6 +27,8 @@
     </button>
 </div>
 
+<p class="upload-note">Up to 10 links a minute and 50 an hour. <a href="/documentation#rate-limits">Details</a></p>
+
 <div id="error-box" class="error-box" role="alert" aria-live="polite"></div>
 
 <div id="result" class="result-box" hidden>
@@ -37,5 +38,6 @@
         <button type="button" class="btn btn-sm" id="copy-btn" data-copy="">{{ icon('copy', 14) }}<span>Copy</span></button>
     </div>
     <p class="info-text">This link will redirect to the destination URL when visited.</p>
+</div>
 </div>
 {% endblock %}

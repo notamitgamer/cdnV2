@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   var owner = null; // null = not checked yet, then true / false
+  var open = false; // no dashboard on this server, so nothing needs a sign-in
   var friend = null; // name of the upload-token holder signed in on this browser, if any
 
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -80,12 +81,13 @@
     } catch (e) { /* ignore */ }
   }
 
-  // Upload page: friends paste the token they were given; it signs them in for up to 30 days.
+  // Friends paste the token they were given; it signs them in for up to 30 days.
   function tokenUI() {
+    document.documentElement.toggleAttribute('data-can-shorten', !!(owner || friend || open));
     var box = document.getElementById('token-box');
     if (!box) return;
     var inn = document.getElementById('token-in');
-    box.hidden = owner || !!friend;
+    box.hidden = owner || !!friend || open;
     inn.hidden = owner || !friend;
     if (friend) {
       document.getElementById('token-name').textContent = friend;
@@ -122,6 +124,7 @@
         var me = r.ok ? await r.json() : {};
         owner = me.owner === true;
         friend = me.friend || null;
+        open = me.open === true;
       } catch (e) { owner = false; }
     }
     tokenUI();
