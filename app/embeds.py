@@ -65,22 +65,36 @@ def blocked(request: Request, link: str) -> Response:
     dest = request.headers.get("sec-fetch-dest", "")
     camo = "github-camo" in request.headers.get("user-agent", "").lower()
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
-    title = "This site isn't allowed to embed this file."
-    fix = "Open it on the CDN, or ask the CDN owner to allow your domain:"
+    try:
+        site = (urlsplit(request.headers.get("referer", "")).hostname or "")[:80]
+    except ValueError:
+        site = ""
+    base = "{0.scheme}://{0.netloc}".format(urlsplit(link))
+    dash = f"{base}/admin/embeds"
+    title = "Nothing is here"
+    viewer = "This file can't be shown on this website."
+    owner = f"CDN owner: to fix this, allow {site or 'the site'} in the dashboard:"
     if dest == "image" or camo:
-        width = max(440, len(link) * 8 + 32)
-        lines = "".join(f'<text x="16" y="{y}">{escape(t)}</text>' for y, t in ((30, title), (54, fix), (78, link)))
-        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="96" viewBox="0 0 {width} 96">'
-               f'<rect width="100%" height="100%" fill="#121213"/><g fill="#eee" font-family="monospace" '
-               f'font-size="13">{lines}</g></svg>')
+        rows = [(34, 20, "#eee", title), (60, 13, "#eee", viewer), (82, 13, "#eee", f"File: {link}"),
+                (116, 12, "#a9a9b0", owner), (134, 12, "#a9a9b0", dash)]
+        width = max(460, max(len(text) for *_, text in rows) * 8 + 32)
+        lines = "".join(f'<text x="16" y="{y}" font-size="{size}" fill="{fill}">{escape(text)}</text>'
+                        for y, size, fill, text in rows)
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="150" viewBox="0 0 {width} 150">'
+               f'<rect width="100%" height="100%" fill="#121213"/><path d="M16 96H{width - 16}" stroke="#333336"/>'
+               f'<g font-family="monospace">{lines}</g></svg>')
         # GitHub's proxy drops anything that isn't a success.
         return Response(svg, 200 if camo else 403, headers=headers, media_type="image/svg+xml")
     if dest in ("iframe", "frame", "object", "embed"):
-        page = (f'<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;background:#121213;color:#eee;padding:16px">'
-                f'<b>{escape(title)}</b><p>{escape(fix)}<br><a style="color:#8ab4f8" target="_blank" rel="noopener" '
-                f'href="{escape(link)}">{escape(link)}</a></p>')
+        a = 'style="color:#8ab4f8" target="_blank" rel="noopener"'
+        page = (f'<!doctype html><meta charset="utf-8"><title>{title}</title>'
+                f'<body style="font:14px system-ui;background:#121213;color:#eee;text-align:center;padding:24px 16px">'
+                f'<h1 style="font-size:22px">{title}</h1><p>{escape(viewer)}<br>'
+                f'<a {a} href="{escape(link)}">Open the file on the CDN</a></p>'
+                f'<hr style="border:0;border-top:1px solid #333336"><p style="color:#a9a9b0">{escape(owner)}<br>'
+                f'<a {a} href="{escape(dash)}">{escape(dash)}</a></p>')
         return HTMLResponse(page, 403, headers=headers)
-    return PlainTextResponse(f"{title}\n{fix}\n{link}\n", 403, headers=headers)
+    return PlainTextResponse(f"{title}\n{viewer}\nFile: {link}\n\n{owner}\n{dash}\n", 403, headers=headers)
 
 
 def link_for(base: str, path: str) -> str:
