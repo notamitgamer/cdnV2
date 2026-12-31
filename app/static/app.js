@@ -821,6 +821,14 @@
     const ok = await copyText(text);
     if (ok) { flashButton(b, 'Copied'); toast('Code copied'); } else toast('Could not copy', { type: 'error' });
   });
+  // previews load only on request, so browsing doesn't download whole files
+  document.addEventListener('click', (e) => {
+    const b = e.target instanceof Element && e.target.closest('[data-load-preview]');
+    if (!b) return;
+    const box = b.closest('.preview');
+    box.replaceChildren($('template', box).content.cloneNode(true));
+    $$('.preview__text[data-text-src]', box).forEach(loadTextPreview);
+  });
   // an image that fails to load (deleted upstream, blocked host) degrades to the plain no-preview state
   function imageFailed(box) {
     box.className = 'preview preview--none';
@@ -830,6 +838,7 @@
   document.addEventListener('error', (e) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
+    if (img.classList.contains('preview__thumb')) { img.remove(); return; } // no thumbnail; the button stays
     const box = img.closest('.preview--image');
     if (box) imageFailed(box);
   }, true);

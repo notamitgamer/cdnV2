@@ -111,6 +111,8 @@ async def ensure_loaded() -> bool:
         _state["gh"] = {**saved.get("gh", {}), **_state["gh"]}
         _state["tokens"] = {**saved.get("tokens", {}), **_state["tokens"]}
         _state["notice"] = saved.get("notice", _state["notice"])
+        if "embeds" in saved:
+            _state["embeds"] = saved["embeds"]
         _loaded, _load_error, _retry_at = True, "", 0.0
         if _loop_task is None:
             _loop_task = asyncio.create_task(_save_loop())
@@ -692,7 +694,7 @@ async def admin_page(request: Request):
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
-_SECTIONS = {"overview", "bandwidth", "files", "uploads", "tokens", "bans", "accounts", "notice", "server"}
+_SECTIONS = {"overview", "bandwidth", "files", "uploads", "tokens", "bans", "accounts", "notice", "embeds", "server"}
 
 
 class NoticeBody(BaseModel):
@@ -1107,7 +1109,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 <footer id="loginfoot"><div class="art"><script src="https://raw.cdn.amit.is-a.dev/assets/signature.js" data-color="var(--muted)"></script></div><nav aria-label="Footer"><a href="/documentation">Docs</a><a href="/new">Upload</a><a href="/history">History</a><a href="/stats">Stats</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://github.com/notamitgamer/cdnV2">GitHub</a></nav><p>&copy; 2026 <a href="https://github.com/notamitgamer">notamitgamer</a> &middot; <a href="https://github.com/notamitgamer/cdnV2/blob/main/LICENSE">MIT License</a><br>nothing here is a permanent fixture.__COMMIT__</p></footer>
 <dialog id="ask"></dialog>
 <div id="app" style="display:none">
-<div class="shell"><nav class="side" id="sidenav"><button data-tab="overview">Overview</button><button data-tab="bandwidth">Bandwidth</button><button data-tab="files">Files</button><button data-tab="uploads">Uploads</button><button data-tab="tokens">Tokens</button><button data-tab="bans">Bans</button><button data-tab="accounts">Accounts</button><button data-tab="notice">Notice</button><button data-tab="server">Server</button></nav>
+<div class="shell"><nav class="side" id="sidenav"><button data-tab="overview">Overview</button><button data-tab="bandwidth">Bandwidth</button><button data-tab="files">Files</button><button data-tab="uploads">Uploads</button><button data-tab="tokens">Tokens</button><button data-tab="bans">Bans</button><button data-tab="accounts">Accounts</button><button data-tab="notice">Notice</button><button data-tab="embeds">Embeds</button><button data-tab="server">Server</button></nav>
 <div class="main"><div class="tab" id="t-overview"><div id="ov"></div></div>
 <div class="tab" id="t-bandwidth"><div id="bw"></div></div>
 <div class="tab" id="t-files"><div id="fbar"><div id="crumbs"></div><label class="dim"><input id="keep" type="checkbox" checked style="width:auto"> keep names</label>
@@ -1127,6 +1129,7 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 <label class="fl">"Know more" link (optional)<input id="nlink" type="text" placeholder="/notice or https://..."></label>
 <p class="dim" style="margin:0;font-size:12px">Clear the text and save to remove the notice.</p>
 <div><button class="primary" onclick="saveNotice()">Save notice</button> <span id="nmsg" class="dim" role="status"></span></div></div></div>
+<div class="tab" id="t-embeds"><div id="em" style="display:flex;flex-direction:column;gap:12px;max-width:520px"></div></div>
 <div class="tab" id="t-server"><div id="sv"></div></div>
 </div></div></div>
 <script>
@@ -1166,7 +1169,7 @@ async function api(p,body,quiet){
 }
 const btn=(label,cls,path,body,ask)=>`<button class="${cls}" data-p="${esc(path)}" data-b="${esc(JSON.stringify(body))}" data-ask="${esc(ask||'')}">${esc(label)}</button>`;
 
-const TABS=['overview','bandwidth','files','uploads','tokens','bans','accounts','notice','server'];
+const TABS=['overview','bandwidth','files','uploads','tokens','bans','accounts','notice','embeds','server'];
 function menu(open){document.body.classList.toggle('menu-open',open);document.getElementById('menu').setAttribute('aria-expanded',open)}
 document.getElementById('menu').addEventListener('click',()=>menu(!document.body.classList.contains('menu-open')));
 document.addEventListener('click',e=>{if(!e.target.closest('#sidenav,#menu'))menu(false)});
@@ -1192,6 +1195,29 @@ async function saveNotice(){
   try{await api('/api/admin/notice',{text:document.getElementById('ntext').value,link:document.getElementById('nlink').value});m.textContent=document.getElementById('ntext').value.trim()?'Saved':'Notice removed';try{localStorage.removeItem('notice-dismissed')}catch(e){}window.dispatchEvent(new Event('notice-changed'))}
   catch(err){ask(err.message,{info:true})}
 }
+let EM=null;
+async function loadEmbeds(){try{EM=await api('/api/admin/embeds',undefined,true);drawEmbeds()}catch(e){document.getElementById('em').textContent=e.message}}
+function drawEmbeds(){
+  const row=(label,key,on)=>`<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-em="${esc(key)}"${on?' checked':''}><span>${esc(label)}</span></label>`;
+  document.getElementById('em').innerHTML=row('Protect files from embedding on other sites','on',EM.on)+row('Allow Discord, Slack and similar previews of files','previews',EM.previews)
+    +'<h2>Default domains</h2>'+EM.defaults.map(d=>row(d,'d:'+d,!EM.off.includes(d))).join('')
+    +'<h2>Added domains</h2>'+(EM.added.map((d,i)=>`<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="mono">${esc(d)}</span><button class="red" data-emrm="${i}">Remove</button></div>`).join('')||'<span class="dim">None yet.</span>')
+    +'<div style="display:flex;gap:8px"><input id="emnew" type="text" placeholder="example.com or *.example.com" autocomplete="off" spellcheck="false" style="flex:1"><button class="primary" id="emadd">Add</button></div><p class="dim" style="margin:0;font-size:12px">Changes save at once. This CDN itself is always allowed.</p>';
+}
+async function saveEmbeds(next){
+  try{await api('/api/admin/embeds',next)}catch(e){ask(e.message,{info:true})}
+  await loadEmbeds();
+}
+document.getElementById('em').addEventListener('change',e=>{
+  const k=e.target.dataset.em;if(!k)return;const n={...EM};
+  if(k.startsWith('d:'))n.off=e.target.checked?EM.off.filter(d=>d!==k.slice(2)):[...EM.off,k.slice(2)];else n[k]=e.target.checked;
+  saveEmbeds(n);
+});
+document.getElementById('em').addEventListener('click',e=>{
+  const rm=e.target.closest('[data-emrm]'),v=document.getElementById('emnew');
+  if(rm)saveEmbeds({...EM,added:EM.added.filter((_,i)=>i!=rm.dataset.emrm)});
+  else if(e.target.closest('#emadd')&&v.value.trim())saveEmbeds({...EM,added:[...EM.added,v.value]});
+});
 function tabFromPath(){const m=location.pathname.replace(/\\/+$/,'').split('/')[2];return TABS.includes(m)?m:'overview'}
 function showTab(name,push){
   if(!TABS.includes(name))name='overview';
@@ -1201,7 +1227,7 @@ function showTab(name,push){
   if(push&&location.pathname!==url)history.pushState({tab:name},'',url);
   document.title='CDN admin - '+name[0].toUpperCase()+name.slice(1);
   if(push)window.scrollTo(0,0);
-  menu(false);if(name==='notice')fillNotice();if(name==='bandwidth')loadBandwidth();
+  menu(false);if(name==='notice')fillNotice();if(name==='bandwidth')loadBandwidth();if(name==='embeds')loadEmbeds();
 }
 window.addEventListener('popstate',()=>showTab(tabFromPath(),false));
 showTab(tabFromPath(),false);

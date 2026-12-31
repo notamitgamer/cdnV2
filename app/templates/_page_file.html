@@ -20,7 +20,7 @@
 } %}
 {% for k, exts in kinds.items() %}{% if ext in exts %}{% set kind.v = k %}{% endif %}{% endfor %}
 
-{% set pending = kind.v in ('image', 'pdf', 'text') %}
+{% set pending = false %}
 {% set embed = none %}
 {% if kind.v == 'image' %}{% set embed = '<img src="' ~ raw_url ~ '" alt="">' %}
 {% elif ext == 'css' %}{% set embed = '<link rel="stylesheet" href="' ~ raw_url ~ '">' %}
@@ -55,7 +55,12 @@
     </header>
 
     {% if kind.v %}
-    <section class="preview preview--{{ kind.v or 'none' }}{{ ' is-loading' if kind.v in ('image', 'pdf') }}" aria-label="Preview">
+    <section class="preview preview--{{ kind.v or 'none' }}" aria-label="Preview">
+        <div class="preview__gate">
+            {% if kind.v == 'image' and ext in ('png', 'jpg', 'jpeg', 'gif', 'webp') %}<img class="preview__thumb" src="/api/thumb/{{ path | urlencode }}" alt="Thumbnail of {{ filename }}" decoding="async">{% endif %}
+            <button type="button" class="btn" data-load-preview>Load {{ 'full image' if kind.v == 'image' else 'preview' }}{% if file_size_str and file_size_str != '-' %} · {{ file_size_str }}{% endif %}</button>
+        </div>
+        <template>
         {% if kind.v == 'image' %}
         <img src="{{ raw_url }}" alt="Preview of {{ filename }}" decoding="async">
         {% elif kind.v == 'video' %}
@@ -72,6 +77,7 @@
             <p class="sr-only">Loading preview…</p>
         </div>
         {% endif %}
+        </template>
     </section>
     {% endif %}
     <section class="share-info" hidden aria-label="File information">

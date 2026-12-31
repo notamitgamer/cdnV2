@@ -50,7 +50,7 @@ from .guard import router as guard_router, protect_downloads
 from .admin import (router as admin_router, record_upload, is_banned, is_owner, gh_check, gh_record,
                     friends_required, friend_from_request,
                     login_next, GITHUB_LOGIN_ON)
-from . import bandwidth
+from . import bandwidth, embeds
 
 app = FastAPI()
 app.include_router(thumbs_router)
@@ -58,6 +58,7 @@ app.include_router(admin_router)
 app.include_router(status_router)
 app.include_router(stats_router)
 app.include_router(guard_router)
+app.include_router(embeds.router)
 app.middleware("http")(protect_downloads)
 app.middleware("http")(bandwidth.meter)  # added last, so it is outermost and sees every byte sent
 app.include_router(bandwidth.router)

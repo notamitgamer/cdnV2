@@ -27,6 +27,8 @@ Live instance: <https://cdn.amit.is-a.dev> · License: [MIT](LICENSE)
 - **Download limits** — per-IP file, byte and zip limits, a human check (Cloudflare Turnstile) before
   zips and large files, and a daily bandwidth cap for the whole CDN.
 - **Bandwidth meter** — `/admin/bandwidth`: today, this month, top files and the last 14 days.
+- **Embed allowlist** — other sites can embed files only if their domain is listed (`/admin/embeds`); file
+  previews load on request.
 - **Status page** — `/status`, fed by UptimeRobot.
 - **Stats** — `/stats` shows file counts and storage used.
 - **Fast navigation** — linked pages are prefetched in the background and cached/gzipped, so a click

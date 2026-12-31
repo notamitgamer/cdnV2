@@ -9,13 +9,13 @@ import os
 import re
 import time
 from collections import deque
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse
 
-from . import bandwidth
+from . import admin, bandwidth, embeds
 from .admin import is_owner
 from .storage import get_path_info
 from .upload_guard import get_client_ip
@@ -150,6 +150,12 @@ async def human(request: Request, next: str = Form(...), token: str = Form("", a
     return response
 
 
+def _vary(response):
+    """A cache must not hand an allowed copy to a site that isn't allowed."""
+    response.headers.add_vary_header("Referer, Sec-Fetch-Dest")
+    return response
+
+
 async def protect_downloads(request: Request, call_next):
     path = request.url.path
     if request.method not in ("GET", "HEAD") or path.startswith(_OPEN_PREFIXES) or is_owner(request):
@@ -162,8 +168,18 @@ async def protect_downloads(request: Request, call_next):
     # Raw links are used by scripts and embeds, so they are only rate limited.
     if not raw and _BOTS.search(request.headers.get("user-agent", "")):
         return PlainTextResponse("Automated clients are not allowed here.", status_code=403)
+    is_file = is_file or path.startswith("/api/thumb/")
     if not is_file:
         return await call_next(request)
+
+    if admin.enabled():
+        await admin.ensure_loaded()  # the saved embed settings
+    from .main import CDN_BASE_URL  # main imports this module
+    own_hosts = {RAW_DOMAIN, urlsplit(CDN_BASE_URL).hostname, request.url.hostname}
+    if not embeds.allowed(request, own_hosts):
+        return embeds.blocked(request, embeds.link_for(CDN_BASE_URL, path))
+    if path.startswith("/api/thumb/"):  # small, so not counted against the download limits
+        return _vary(await call_next(request))
 
     if bandwidth.over_cap():
         return _too_many("This CDN has used up today's bandwidth. Try again tomorrow (UTC).",
@@ -193,7 +209,7 @@ async def protect_downloads(request: Request, call_next):
         return _too_many("Too many ZIP downloads. Try again later.", 3600)
 
     files.append((time.time(), 1))
-    response = await call_next(request)
+    response = _vary(await call_next(request))
     if response.status_code in (200, 206):
         if is_zip:
             zips.append((time.time(), 1))

@@ -66,6 +66,11 @@ jobs:
       - name: Access (owner login, upload tokens, device limits, HTML on the raw domain)
         run: python tests/test_access.py
 
+      - name: Embed allowlist
+        env:
+          HF_BUCKET_ID: ci/placeholder
+        run: python tests/test_embeds.py
+
       - name: Download limits and bandwidth cap
         env:
           HF_BUCKET_ID: ci/placeholder
