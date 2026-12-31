@@ -1,6 +1,7 @@
 """Offline checks for the embed allowlist.  Run from the repo root:  python tests/test_embeds.py"""
 import os
 import sys
+import xml.etree.ElementTree as ET
 
 os.environ.setdefault("HF_BUCKET_ID", "ci/placeholder")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -39,8 +40,14 @@ check(ok(img("https://evil.example/")) and not ok(img("https://amit.is-a.dev/"))
 check(not ok(req(user_agent="github-camo (x)")), "GitHub off")
 admin._state["embeds"] = {"on": False}
 check(ok(img("https://nowhere.example/")), "master switch off")
-r = embeds.blocked(img("https://evil.example/"), "https://cdn.amit.is-a.dev/a.png")
-check(r.status_code == 403 and r.media_type == "image/svg+xml" and b"BLOCKED" in r.body and b"Website owner" in r.body and b"/admin" not in r.body and b"evil.example" in r.body and len(r.body) < 1500, "small SVG with link")
+def refusal(dest):
+    return embeds.blocked(req(sec_fetch_dest=dest, referer="https://evil.example/"), "https://cdn.amit.is-a.dev/a.png")
+
+
+for dest, status in (("image", 403), ("script", 200), ("style", 200), ("iframe", 403), ("empty", 403), ("font", 403)):
+    r = refusal(dest)
+    body = r.body.decode()
+    check(r.status_code == status and "Content unavailable" in body and "evil.example" in body
+          and "mail@amit.is-a.dev" in body and len(r.body) < 4000, f"{dest}: same notice")
+ET.fromstring(refusal("image").body)
 check(embeds.link_for("https://c", "/api/get/a b.png") == "https://c/a%20b.png", "link points at the file page")
-j = embeds.blocked(req(sec_fetch_dest="script", referer="https://evil.example/"), "https://c/a.js")
-check(j.status_code == 200 and b"evil.example" in j.body and b"https://c/a.js" in j.body, "blocked script shows a notice")

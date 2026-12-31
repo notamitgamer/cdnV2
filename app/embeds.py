@@ -6,6 +6,7 @@ Scripts and curl send neither header, so only the rate limits and the daily cap 
 """
 import json
 import re
+import textwrap
 from html import escape
 from urllib.parse import quote, unquote, urlsplit
 
@@ -61,8 +62,43 @@ def allowed(request: Request, own_hosts: set[str]) -> bool:
     return not dest or request.headers.get("sec-fetch-site", "") in ("same-origin", "none")
 
 
+TITLE = "Content unavailable"
+BOX = "background:#b00020;color:#fff;font:16px/1.5 sans-serif;padding:16px;border:4px solid #fff;overflow-wrap:anywhere;text-align:center"
+
+
+def notice(site: str, link: str) -> list[tuple[str, str]]:
+    """The one message every blocked file carries, as (kind, text) lines."""
+    return [
+        ("title", TITLE),
+        ("text", "This website tried to use a file from cdn.amit.is-a.dev without permission."),
+        ("head", "For visitors"),
+        ("text", "Your device is fine. Something just didn't make it onto this page. Want it back? "
+                 "Give the site's owner a friendly nudge."),
+        ("head", f"For the website owner ({site or 'your site'})"),
+        ("text", "This file isn't yours to hotlink. Remove the link below, or host your own copy if you have the "
+                 "right to use the file. Want to use this CDN? Email mail@amit.is-a.dev."),
+        ("link", link),
+    ]
+
+
+def _svg(lines: list[tuple[str, str]]) -> str:
+    y, out = 40, []
+    for kind, text in lines:
+        size, wrap = {"title": (44, 30), "head": (30, 44), "link": (22, 56)}.get(kind, (26, 50))
+        y += 16
+        for part in textwrap.wrap(text, wrap):
+            y += int(size * 1.35)
+            bold = "bold" if kind in ("title", "head") else "normal"
+            out.append(f'<text x="400" y="{y}" font-size="{size}" font-weight="{bold}">{escape(part)}</text>')
+    height = y + 56
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="{height}" viewBox="0 0 800 {height}">'
+            f'<rect width="800" height="{height}" fill="#b00020"/>'
+            f'<rect x="20" y="20" width="760" height="{height - 40}" fill="none" stroke="#fff" stroke-width="12"/>'
+            f'<g fill="#fff" font-family="sans-serif" text-anchor="middle">{"".join(out)}</g></svg>')
+
+
 def blocked(request: Request, link: str) -> Response:
-    """The refusal, in whatever form the embedding element can show."""
+    """The refusal, in whatever form the embedding element can show. Video and audio can show nothing."""
     dest = request.headers.get("sec-fetch-dest", "")
     camo = "github-camo" in request.headers.get("user-agent", "").lower()
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -70,45 +106,36 @@ def blocked(request: Request, link: str) -> Response:
         site = (urlsplit(request.headers.get("referer", "")).hostname or "")[:80]
     except ValueError:
         site = ""
-    title = "Nothing is here"
-    viewer = "This file can't be shown on this website."
-    owner = f"Website owner: {site or 'your site'} isn't allowed to embed from this CDN."
-    fix = "To fix this, host the file yourself and update the link."
+    lines = notice(site, link)
+    plain = "\n\n".join(text for _, text in lines)
     if dest == "image" or camo:
-        # Big and square: unmissable where no size is set, and still readable when squeezed into a small slot.
-        rows = [(250, 110, "BLOCKED"), (370, 110, "IMAGE"), (480, 36, "Nothing is here."),
-                (590, 30, f"Website owner: {site or 'your site'}"[:44]), (635, 30, "is not allowed to use this CDN."),
-                (680, 30, "Remove this link from your site.")]
-        lines = "".join(f'<text x="400" y="{y}" font-size="{size}">{escape(text)}</text>' for y, size, text in rows)
-        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">'
-               '<rect width="800" height="800" fill="#b00020"/>'
-               '<rect x="20" y="20" width="760" height="760" fill="none" stroke="#fff" stroke-width="16"/>'
-               f'<g fill="#fff" font-family="sans-serif" font-weight="bold" text-anchor="middle">{lines}</g></svg>')
         # GitHub's proxy drops anything that isn't a success.
-        return Response(svg, 200 if camo else 403, headers=headers, media_type="image/svg+xml")
+        return Response(_svg(lines), 200 if camo else 403, headers=headers, media_type="image/svg+xml")
     if dest == "script":
-        # A refused script would fail silently, so send one that only puts a notice where it was included.
-        rows = [(title, "font-size:20px"), (f"Website owner: {site or 'your site'} isn't allowed to use this CDN.",
-                "font-weight:normal;margin-top:8px"), ("Remove this link from your site:", "font-weight:normal;margin-top:8px"),
-                (link, "font:13px monospace;margin-top:4px")]
+        # Sent as a success, because a refused script or stylesheet would fail silently.
+        sizes = {"title": "font-size:22px;font-weight:bold", "head": "font-weight:bold;margin-top:14px",
+                 "link": "font:13px monospace;margin-top:10px"}
+        rows = [(text, sizes.get(kind, "margin-top:6px")) for kind, text in lines]
         js = ("(function(){var s=document.currentScript,d=document.createElement('div');"
               f"{json.dumps(rows)}.forEach(function(r){{var p=document.createElement('div');"
               "p.textContent=r[0];p.style.cssText=r[1];d.appendChild(p)});"
-              "d.style.cssText='background:#b00020;color:#fff;font:bold 16px/1.5 sans-serif;padding:16px;"
-              "margin:8px 0;border:4px solid #fff;overflow-wrap:anywhere;text-align:center';"
+              f"d.style.cssText={json.dumps(BOX + ';margin:8px 0')};"
               "if(s&&s.parentNode&&s.parentNode!==document.head)s.parentNode.insertBefore(d,s.nextSibling);"
               "else addEventListener('DOMContentLoaded',function(){document.body.prepend(d)})})();")
         return Response(js, 200, headers=headers, media_type="text/javascript")
+    if dest == "style":
+        content = plain.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\A ")
+        css = f'body::before{{content:"{content}";display:block;white-space:pre-wrap;margin:8px;{BOX}}}'
+        return Response(css, 200, headers=headers, media_type="text/css")
     if dest in ("iframe", "frame", "object", "embed"):
-        a = 'style="color:#8ab4f8" target="_blank" rel="noopener"'
-        page = (f'<!doctype html><meta charset="utf-8"><title>{title}</title>'
-                f'<body style="font:14px system-ui;background:#121213;color:#eee;text-align:center;padding:24px 16px">'
-                f'<h1 style="font-size:22px">{title}</h1><p>{escape(viewer)}<br>'
-                f'<a {a} href="{escape(link)}">Open the file on the CDN</a></p>'
-                f'<hr style="border:0;border-top:1px solid #333336"><p style="color:#a9a9b0">{escape(owner)}<br>'
-                f'{escape(fix)}</p>')
+        body = "".join(
+            f'<p><a style="color:#fff" target="_blank" rel="noopener" href="{escape(text)}">{escape(text)}</a></p>'
+            if kind == "link" else
+            f'<p style="font-weight:{"bold" if kind in ("title", "head") else "normal"}">{escape(text)}</p>'
+            for kind, text in lines)
+        page = f'<!doctype html><meta charset="utf-8"><title>{TITLE}</title><body style="margin:0;{BOX}">{body}'
         return HTMLResponse(page, 403, headers=headers)
-    return PlainTextResponse(f"{title}\n{viewer}\nFile: {link}\n\n{owner}\n{fix}\n", 403, headers=headers)
+    return PlainTextResponse(plain + "\n", 403, headers=headers)
 
 
 def link_for(base: str, path: str) -> str:
