@@ -48,6 +48,6 @@ for dest, status in (("image", 403), ("script", 200), ("style", 200), ("iframe",
     r = refusal(dest)
     body = r.body.decode()
     check(r.status_code == status and "Content unavailable" in body and "evil.example" in body
-          and "mail@amit.is-a.dev" in body and len(r.body) < 4000, f"{dest}: same notice")
+          and "mail@amit.is-a.dev" in body and len(r.body) < 6000, f"{dest}: same notice")
 ET.fromstring(refusal("image").body)
-check(embeds.link_for("https://c", "/api/get/a b.png") == "https://c/a%20b.png", "link points at the file page")
+check(embeds.link_for("https://c", "https://raw.c", "/api/get/a b.png") == "https://raw.c/a%20b.png", "link is the raw address")

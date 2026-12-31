@@ -1044,6 +1044,8 @@ dialog{background:var(--surface);color:var(--text);border:1px solid var(--border
 dialog img,dialog video{max-width:100%;max-height:75vh}dialog iframe{width:80vw;max-width:860px;height:75vh;border:0;background:#fff}
 @media(max-width:720px){#fm:not(.grid) .f{flex-wrap:wrap}#fm:not(.grid) .a{width:100%}.shell{display:block}.side{flex-direction:row;width:auto;position:static;margin-bottom:10px}.jump-bar{display:none}}
 /* busy indicators */
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:80;width:max-content;max-width:90vw;display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--surface-2);color:var(--text);border:1px solid var(--border-strong);border-left:4px solid var(--accent);font-size:14px;overflow-wrap:anywhere}
+#toast.err{border-left-color:var(--danger)}#toast.wait::before{content:'';flex:none;width:14px;height:14px;border:2px solid var(--accent);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 .fl{display:flex;flex-direction:column;gap:4px;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 #busy{display:none;position:fixed;top:0;left:0;right:0;height:3px;z-index:50;overflow:hidden;background:var(--surface-2)}#busy.on{display:block}
 #busy::after{content:'';position:absolute;top:0;bottom:0;width:40%;background:var(--accent);animation:slide 1s ease-in-out infinite}
@@ -1204,19 +1206,31 @@ function drawEmbeds(){
     +'<h2>Added domains</h2>'+(EM.added.map((d,i)=>`<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="mono">${esc(d)}</span><button class="red" data-emrm="${i}">Remove</button></div>`).join('')||'<span class="dim">None yet.</span>')
     +'<div style="display:flex;gap:8px"><input id="emnew" type="text" placeholder="example.com or *.example.com" autocomplete="off" spellcheck="false" style="flex:1"><button class="primary" id="emadd">Add</button></div><p class="dim" style="margin:0;font-size:12px">Changes save at once. This CDN itself is always allowed.</p>';
 }
-async function saveEmbeds(next){
-  try{await api('/api/admin/embeds',next)}catch(e){ask(e.message,{info:true})}
-  await loadEmbeds();
+let EMSAVING=false;
+function toast(msg,kind){
+  let t=document.getElementById('toast');
+  if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.appendChild(t)}
+  clearTimeout(t._h);t.className=kind||'';t.textContent=msg;
+  if(kind!=='wait')t._h=setTimeout(()=>t.remove(),kind==='err'?6000:2500);
 }
+async function saveEmbeds(next,done){
+  if(EMSAVING)return;
+  EMSAVING=true;toast('Saving... stay on this page','wait');
+  document.querySelectorAll('#em input,#em button').forEach(x=>x.disabled=true);
+  try{await api('/api/admin/embeds',next);toast(done,'ok')}catch(e){toast('Not saved: '+e.message,'err')}
+  EMSAVING=false;await loadEmbeds();
+}
+addEventListener('beforeunload',e=>{if(EMSAVING){e.preventDefault();e.returnValue=''}});
 document.getElementById('em').addEventListener('change',e=>{
   const k=e.target.dataset.em;if(!k)return;const n={...EM};
   if(k.startsWith('d:'))n.off=e.target.checked?EM.off.filter(d=>d!==k.slice(2)):[...EM.off,k.slice(2)];else n[k]=e.target.checked;
-  saveEmbeds(n);
+  const what=k.startsWith('d:')?k.slice(2):k==='on'?'Embed protection':'Chat previews';
+  saveEmbeds(n,what+(e.target.checked?' turned on':' turned off'));
 });
 document.getElementById('em').addEventListener('click',e=>{
   const rm=e.target.closest('[data-emrm]'),v=document.getElementById('emnew');
-  if(rm)saveEmbeds({...EM,added:EM.added.filter((_,i)=>i!=rm.dataset.emrm)});
-  else if(e.target.closest('#emadd')&&v.value.trim())saveEmbeds({...EM,added:[...EM.added,v.value]});
+  if(rm)saveEmbeds({...EM,added:EM.added.filter((_,i)=>i!=rm.dataset.emrm)},EM.added[rm.dataset.emrm]+' removed');
+  else if(e.target.closest('#emadd')&&v.value.trim())saveEmbeds({...EM,added:[...EM.added,v.value]},v.value.trim()+' added');
 });
 function tabFromPath(){const m=location.pathname.replace(/\\/+$/,'').split('/')[2];return TABS.includes(m)?m:'overview'}
 function showTab(name,push){

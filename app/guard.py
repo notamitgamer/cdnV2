@@ -169,10 +169,10 @@ async def protect_downloads(request: Request, call_next):
     if is_file and (raw or not is_owner(request)):
         if admin.enabled():
             await admin.ensure_loaded()  # the saved embed settings
-        from .main import CDN_BASE_URL  # main imports this module
+        from .main import CDN_BASE_URL, RAW_BASE_URL  # main imports this module
         own_hosts = {RAW_DOMAIN, urlsplit(CDN_BASE_URL).hostname, request.url.hostname}
         if not embeds.allowed(request, own_hosts):
-            return embeds.blocked(request, embeds.link_for(CDN_BASE_URL, path))
+            return embeds.blocked(request, embeds.link_for(CDN_BASE_URL, RAW_BASE_URL, path))
 
     if path.startswith(_OPEN_PREFIXES) or is_owner(request):
         response = await call_next(request)
