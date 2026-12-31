@@ -91,8 +91,6 @@ def blocked(request: Request, link: str) -> Response:
         text = f"{title}. {owner} Remove this link from your site: {link}"
         js = ("(function(){var s=document.currentScript,d=document.createElement('div');"
               f"d.textContent={json.dumps(text)};"
-              "d.style.cssText='background:#b00020;color:#fff;font:bold 16px/1.5 sans-serif;padding:16px;"
-              "margin:8px 0;border:4px solid #fff;overflow-wrap:anywhere';"
               "if(s&&s.parentNode&&s.parentNode!==document.head)s.parentNode.insertBefore(d,s.nextSibling);"
               "else addEventListener('DOMContentLoaded',function(){document.body.prepend(d)})})();")
         return Response(js, 200, headers=headers, media_type="text/javascript")
