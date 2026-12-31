@@ -158,12 +158,25 @@ def _vary(response):
 
 async def protect_downloads(request: Request, call_next):
     path = request.url.path
-    if request.method not in ("GET", "HEAD") or path.startswith(_OPEN_PREFIXES) or is_owner(request):
+    if request.method not in ("GET", "HEAD"):
         return await call_next(request)
 
     raw = request.url.hostname == RAW_DOMAIN
     is_zip = not raw and _is_zip_path(path)
-    is_file = raw or is_zip or path.startswith("/api/get/")
+    is_file = raw or is_zip or path.startswith(("/api/get/", "/api/thumb/"))
+
+    # The embed allowlist covers every file, including the raw paths that skip the limits below.
+    if is_file and (raw or not is_owner(request)):
+        if admin.enabled():
+            await admin.ensure_loaded()  # the saved embed settings
+        from .main import CDN_BASE_URL  # main imports this module
+        own_hosts = {RAW_DOMAIN, urlsplit(CDN_BASE_URL).hostname, request.url.hostname}
+        if not embeds.allowed(request, own_hosts):
+            return embeds.blocked(request, embeds.link_for(CDN_BASE_URL, path))
+
+    if path.startswith(_OPEN_PREFIXES) or is_owner(request):
+        response = await call_next(request)
+        return _vary(response) if is_file else response
 
     # Raw links are used by scripts and embeds, so they are only rate limited.
     if not raw and _BOTS.search(request.headers.get("user-agent", "")):
@@ -171,13 +184,6 @@ async def protect_downloads(request: Request, call_next):
     is_file = is_file or path.startswith("/api/thumb/")
     if not is_file:
         return await call_next(request)
-
-    if admin.enabled():
-        await admin.ensure_loaded()  # the saved embed settings
-    from .main import CDN_BASE_URL  # main imports this module
-    own_hosts = {RAW_DOMAIN, urlsplit(CDN_BASE_URL).hostname, request.url.hostname}
-    if not embeds.allowed(request, own_hosts):
-        return embeds.blocked(request, embeds.link_for(CDN_BASE_URL, path))
     if path.startswith("/api/thumb/"):  # small, so not counted against the download limits
         return _vary(await call_next(request))
 
