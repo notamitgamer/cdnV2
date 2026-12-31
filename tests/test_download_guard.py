@@ -68,7 +68,7 @@ check(site.get("/api/get/small").status_code == 200, "small download does not")
 r = raw.get("/big.jar", follow_redirects=False)
 check(r.status_code == 302 and "/human?next=%2Fraw%2Fbig.jar" in r.headers["location"], "large raw link goes to the check")
 check(raw.get("/big.jar", headers={"Sec-Fetch-Dest": "video", "Referer": "https://amit.is-a.dev/"}).status_code == 200, "embeds are let through")
-check(raw.get("/assets/signature.js", headers={"Sec-Fetch-Dest": "script", "Referer": "https://evil.example/"}).status_code == 403,
+check(raw.get("/assets/signature.js", headers={"Sec-Fetch-Dest": "script", "Referer": "https://evil.example/"}).text.startswith("(function"),
       "open raw paths still follow the embed allowlist")
 check(raw.get("/big.jar", headers={"User-Agent": "Discordbot/2.0"}).status_code == 403, "link previews are refused unless switched on")
 check(raw.get(f"/big.jar?pass={expires}.{guard._sign('unknown', expires)}").status_code == 200, "pass in the link works")

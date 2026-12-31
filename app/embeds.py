@@ -4,6 +4,7 @@ A browser says what a request is for (Sec-Fetch-Dest) and which page asked (Refe
 link directly is always fine; an embed is allowed only from this CDN or a listed domain.
 Scripts and curl send neither header, so only the rate limits and the daily cap apply to them.
 """
+import json
 import re
 from html import escape
 from urllib.parse import quote, unquote, urlsplit
@@ -74,16 +75,27 @@ def blocked(request: Request, link: str) -> Response:
     owner = f"Website owner: {site or 'your site'} isn't allowed to embed from this CDN."
     fix = "To fix this, host the file yourself and update the link."
     if dest == "image" or camo:
-        rows = [(34, 20, "#eee", title), (60, 13, "#eee", viewer), (82, 13, "#eee", f"File: {link}"),
-                (116, 12, "#a9a9b0", owner), (134, 12, "#a9a9b0", fix)]
-        width = max(460, max(len(text) for *_, text in rows) * 8 + 32)
-        lines = "".join(f'<text x="16" y="{y}" font-size="{size}" fill="{fill}">{escape(text)}</text>'
-                        for y, size, fill, text in rows)
-        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="150" viewBox="0 0 {width} 150">'
-               f'<rect width="100%" height="100%" fill="#121213"/><path d="M16 96H{width - 16}" stroke="#333336"/>'
-               f'<g font-family="monospace">{lines}</g></svg>')
+        # Big and square: unmissable where no size is set, and still readable when squeezed into a small slot.
+        rows = [(250, 110, "BLOCKED"), (370, 110, "IMAGE"), (480, 36, "Nothing is here."),
+                (590, 30, f"Website owner: {site or 'your site'}"[:44]), (635, 30, "is not allowed to use this CDN."),
+                (680, 30, "Remove this link from your site.")]
+        lines = "".join(f'<text x="400" y="{y}" font-size="{size}">{escape(text)}</text>' for y, size, text in rows)
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">'
+               '<rect width="800" height="800" fill="#b00020"/>'
+               '<rect x="20" y="20" width="760" height="760" fill="none" stroke="#fff" stroke-width="16"/>'
+               f'<g fill="#fff" font-family="sans-serif" font-weight="bold" text-anchor="middle">{lines}</g></svg>')
         # GitHub's proxy drops anything that isn't a success.
         return Response(svg, 200 if camo else 403, headers=headers, media_type="image/svg+xml")
+    if dest == "script":
+        # A refused script would fail silently, so send one that only puts a notice where it was included.
+        text = f"{title}. {owner} Remove this link from your site: {link}"
+        js = ("(function(){var s=document.currentScript,d=document.createElement('div');"
+              f"d.textContent={json.dumps(text)};"
+              "d.style.cssText='background:#b00020;color:#fff;font:bold 16px/1.5 sans-serif;padding:16px;"
+              "margin:8px 0;border:4px solid #fff;overflow-wrap:anywhere';"
+              "if(s&&s.parentNode&&s.parentNode!==document.head)s.parentNode.insertBefore(d,s.nextSibling);"
+              "else addEventListener('DOMContentLoaded',function(){document.body.prepend(d)})})();")
+        return Response(js, 200, headers=headers, media_type="text/javascript")
     if dest in ("iframe", "frame", "object", "embed"):
         a = 'style="color:#8ab4f8" target="_blank" rel="noopener"'
         page = (f'<!doctype html><meta charset="utf-8"><title>{title}</title>'
