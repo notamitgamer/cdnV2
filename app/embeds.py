@@ -160,6 +160,8 @@ def blocked(request: Request, link: str) -> Response:
         site = (urlsplit(request.headers.get("referer", "")).hostname or "")[:80]
     except ValueError:
         site = ""
+    if camo:
+        site = "github.com"  # its proxy sends no Referer, but only GitHub uses it
     if dest == "image" or camo:
         # GitHub's proxy drops anything that isn't a success.
         return Response(_svg(site, link), 200 if camo else 403, headers=headers, media_type="image/svg+xml")

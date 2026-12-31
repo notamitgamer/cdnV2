@@ -51,3 +51,5 @@ for dest, status in (("image", 403), ("script", 200), ("style", 200), ("iframe",
           and "mail@amit.is-a.dev" in body and len(r.body) < 6000, f"{dest}: same notice")
 ET.fromstring(refusal("image").body)
 check(embeds.link_for("https://c", "https://raw.c", "/api/get/a b.png") == "https://raw.c/a%20b.png", "link is the raw address")
+c = embeds.blocked(req(user_agent="github-camo (x)"), "https://c/a.png")
+check(b">github.com<" in c.body, "GitHub's proxy is named in the notice")
