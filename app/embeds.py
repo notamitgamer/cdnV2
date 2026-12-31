@@ -69,14 +69,13 @@ def blocked(request: Request, link: str) -> Response:
         site = (urlsplit(request.headers.get("referer", "")).hostname or "")[:80]
     except ValueError:
         site = ""
-    base = "{0.scheme}://{0.netloc}".format(urlsplit(link))
-    dash = f"{base}/admin/embeds"
     title = "Nothing is here"
     viewer = "This file can't be shown on this website."
-    owner = f"CDN owner: to fix this, allow {site or 'the site'} in the dashboard:"
+    owner = f"Website owner: {site or 'your site'} isn't allowed to embed from this CDN."
+    fix = "To fix this, host the file yourself and update the link."
     if dest == "image" or camo:
         rows = [(34, 20, "#eee", title), (60, 13, "#eee", viewer), (82, 13, "#eee", f"File: {link}"),
-                (116, 12, "#a9a9b0", owner), (134, 12, "#a9a9b0", dash)]
+                (116, 12, "#a9a9b0", owner), (134, 12, "#a9a9b0", fix)]
         width = max(460, max(len(text) for *_, text in rows) * 8 + 32)
         lines = "".join(f'<text x="16" y="{y}" font-size="{size}" fill="{fill}">{escape(text)}</text>'
                         for y, size, fill, text in rows)
@@ -92,9 +91,9 @@ def blocked(request: Request, link: str) -> Response:
                 f'<h1 style="font-size:22px">{title}</h1><p>{escape(viewer)}<br>'
                 f'<a {a} href="{escape(link)}">Open the file on the CDN</a></p>'
                 f'<hr style="border:0;border-top:1px solid #333336"><p style="color:#a9a9b0">{escape(owner)}<br>'
-                f'<a {a} href="{escape(dash)}">{escape(dash)}</a></p>')
+                f'{escape(fix)}</p>')
         return HTMLResponse(page, 403, headers=headers)
-    return PlainTextResponse(f"{title}\n{viewer}\nFile: {link}\n\n{owner}\n{dash}\n", 403, headers=headers)
+    return PlainTextResponse(f"{title}\n{viewer}\nFile: {link}\n\n{owner}\n{fix}\n", 403, headers=headers)
 
 
 def link_for(base: str, path: str) -> str:

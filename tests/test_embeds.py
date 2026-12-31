@@ -40,5 +40,5 @@ check(not ok(req(user_agent="github-camo (x)")), "GitHub off")
 admin._state["embeds"] = {"on": False}
 check(ok(img("https://nowhere.example/")), "master switch off")
 r = embeds.blocked(img("https://evil.example/"), "https://cdn.amit.is-a.dev/a.png")
-check(r.status_code == 403 and r.media_type == "image/svg+xml" and b"/a.png" in r.body and b"/admin/embeds" in r.body and b"evil.example" in r.body and len(r.body) < 1500, "small SVG with link")
+check(r.status_code == 403 and r.media_type == "image/svg+xml" and b"/a.png" in r.body and b"Website owner" in r.body and b"/admin" not in r.body and b"evil.example" in r.body and len(r.body) < 1500, "small SVG with link")
 check(embeds.link_for("https://c", "/api/get/a b.png") == "https://c/a%20b.png", "link points at the file page")
