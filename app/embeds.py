@@ -88,11 +88,14 @@ def blocked(request: Request, link: str) -> Response:
         return Response(svg, 200 if camo else 403, headers=headers, media_type="image/svg+xml")
     if dest == "script":
         # A refused script would fail silently, so send one that only puts a notice where it was included.
-        text = f"{title}. {owner} Remove this link from your site: {link}"
+        rows = [(title, "font-size:20px"), (f"Website owner: {site or 'your site'} isn't allowed to use this CDN.",
+                "font-weight:normal;margin-top:8px"), ("Remove this link from your site:", "font-weight:normal;margin-top:8px"),
+                (link, "font:13px monospace;margin-top:4px")]
         js = ("(function(){var s=document.currentScript,d=document.createElement('div');"
-              f"d.textContent={json.dumps(text)};"
+              f"{json.dumps(rows)}.forEach(function(r){{var p=document.createElement('div');"
+              "p.textContent=r[0];p.style.cssText=r[1];d.appendChild(p)});"
               "d.style.cssText='background:#b00020;color:#fff;font:bold 16px/1.5 sans-serif;padding:16px;"
-              "margin:8px 0;border:4px solid #fff;overflow-wrap:anywhere';"
+              "margin:8px 0;border:4px solid #fff;overflow-wrap:anywhere;text-align:center';"
               "if(s&&s.parentNode&&s.parentNode!==document.head)s.parentNode.insertBefore(d,s.nextSibling);"
               "else addEventListener('DOMContentLoaded',function(){document.body.prepend(d)})})();")
         return Response(js, 200, headers=headers, media_type="text/javascript")
